@@ -18,13 +18,13 @@ public final class SimulatedBoard: BoardSource {
         public var powerChannels = State.measuredChannels
         public var usbMaxCurrent = true
         public var fan: FanReading? = FanReading(rpm: 2794, level: 64.0 / 255, temperature: 40.6)
-        /// The driver's own curve is the one of RaspberryPiRP1Fan 1.6. `nil` is a driver without the calls.
+        /// The driver's own curve is the one of RP1Fan 1.6. `nil` is a driver without the calls.
         public var fanControl: FanControlState? = FanControlState(holder: .nobody, own: State.driversCurve, lowest: State.driversCurve)
         /// If set, the calls for the curve give it.
         public var fanControlError: BoardError?
         /// If set, a curve is refused with it, and the one before stays.
         public var setFanCurveError: BoardError?
-        /// The lowest that RaspberryPiRP1Fan 1.7.0 allows: what Raspberry Pi documents for this fan (https://www.raspberrypi.com/documentation/computers/raspberry-pi.html), and a quarter below 50 degrees, where theirs stands still.
+        /// The lowest that RP1Fan 1.7.0 allows: what Raspberry Pi documents for this fan (https://www.raspberrypi.com/documentation/computers/raspberry-pi.html), and a quarter below 50 degrees, where theirs stands still.
         public static let driversLowest = FanCurve([(0, 64), (50_000, 77), (60_000, 128), (67_500, 179), (75_000, 255)].map { FanCurve.Step(from: $0.0, speed: $0.1) })
         static let driversCurve = FanCurve([(0, 64), (50_000, 102), (57_000, 153), (64_000, 204), (70_000, 255)].map { FanCurve.Step(from: $0.0, speed: $0.1) })
         /// `nil` is a board without the light's driver.

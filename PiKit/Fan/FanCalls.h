@@ -1,11 +1,11 @@
 //
 //  FanCalls.h
-//  RaspberryPiRP1Fan
+//  RP1Fan
 //
 //  Copyright 2026 Alex Garcia
 //  SPDX-License-Identifier: Apache-2.0
 //
-//  For apps, and for the driver: plain C. IOServiceOpen() with type 0 on the driver's service. Its class is RaspberryPiRP1Fan or RP1Fan, depending on the driver's version.
+//  For apps, and for the driver: plain C. IOServiceOpen() with type 0 on the driver's service. Its class is RP1Fan.
 //  Open to root and to the user at the screen; anybody else gets kIOReturnNotPrivileged. At most 8 connections, 2 of one process: then kIOReturnNoResources.
 //
 //  A fan curve of the user's own. The driver's own rules stay above it: a fault, a halt, a panic and the driver's end mean full speed, and the fan is never slower
@@ -53,7 +53,7 @@ typedef struct {
     uint32_t state;         ///< One of the four above
     int32_t hysteresis;     ///< 5,000
     FanCurve own;           ///< What the driver does by itself
-    FanCurve lowest;        ///< The fan is never slower than this. Until version 1.6 the same as `own`, from 1.7 on a quieter one. It may change again, so take the limit from here
+    FanCurve lowest;        ///< The fan is never slower than this. Nowhere faster than `own`, and slower at some temperatures. It may change with a later driver, so take the limit from here
     FanCurve set;           ///< The app's curve in force, as it was set; all 0 if there is none
 } FanLook;
 

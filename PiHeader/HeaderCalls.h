@@ -67,10 +67,9 @@ enum {
     kGPIORead = 5,
     // In: pins, levels. All in one access, and it never waits for another call. On an input it changes only the latch
     kGPIOWrite = 6,
-    // In: pins, edges, shortest pulse in nanoseconds (0: no filter). Out: the shortest pulse that the chip now lets through, 0 without a filter. The filter is
-    // RP1's own and good for some 100 us at most, so it is no debouncing for buttons; there is one for each pin, and the last call sets it. kGPIOEdgesNone
-    // switches the edges off. Each connection gets the edges that it asked for itself. The chip always watches both edges, so both count for kEventTooMany.
-    // A filter other than 0 is refused with kIOReturnUnsupported
+    // In: pins, edges, shortest pulse in nanoseconds, which has to be 0: a filter is refused with kIOReturnUnsupported. Its place is there because RP1 has one for
+    // each pin, good for some 100 us at most, so no debouncing for buttons. Out: the shortest pulse that the chip now lets through, 0 without a filter.
+    // kGPIOEdgesNone switches the edges off. Each connection gets the edges that it asked for itself. The chip always watches both edges, so both count for kEventTooMany.
     kGPIOEdges = 7,
     // In: time limit in nanoseconds (0: do not wait, UINT64_MAX: none). Out: number of events, and how many were lost since the last call because
     // nobody fetched them; structure, the events, oldest first. No events when the time is over or kGPIOStop was called. Other calls go on meanwhile.
@@ -92,7 +91,7 @@ enum {
     // that is low; else kIOReturnBadArgument. That is also how they are after each call, whatever its outcome. The data pin is never driven high, only pulled low. No edges should be
     // asked for on these pins meanwhile. It takes up to 6 ms, and longer while others use pins, so not on an app's main thread; whoever else
     // wants a pin gets a turn between two bits.
-    // Drivers before RP1Header 1.5.0 do not have it: kHeaderInterface says fewer selectors
+    // Only there if kHeaderInterface says more than 12 selectors: ask it before you use this one
     kGPIOTimed = 12,
     kGPIOSelectors
 };

@@ -11,7 +11,7 @@ import IOKit
 public struct SystemBoard: BoardSource {
     // The drivers that PiKit asks, by their classes in the I/O Registry
     public static let mailboxDriver = "BCM2712Mailbox"
-    public static let fanDriver = "RaspberryPiRP1Fan"
+    public static let fanDriver = "RP1Fan"
     public static let pcieDriver = "BroadcomBCM2712PCIe"
     public static let statusLightDriver = "BCM2712StatusLight"
     public static let wifiDriver = "InfineonCYW43455"
@@ -19,8 +19,8 @@ public struct SystemBoard: BoardSource {
     static let wifiClass = "AppleBCMWLANBusInterfaceSDIO"
     public static let clocksDriver = "BCM2712Clocks"
     static let graphicsDriver = "BroadcomV3D71Accelerator"
-    /// The fan's driver has one of these names, depending on its version.
-    static let fanDriverNames = ["RP1Fan", fanDriver]
+    /// The fan's driver was RaspberryPiRP1Fan before it was RP1Fan.
+    static let fanDriverNames = [fanDriver, "RaspberryPiRP1Fan"]
 
     private let model: String
     private let mailbox: Mailbox

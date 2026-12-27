@@ -377,7 +377,7 @@ class SPITests(BlinkaCase):
         device = self.library("adafruit_bus_device.spi_device")
         spi = self.spi()
         connected = device.SPIDevice(spi, self.pin(board.D5), polarity=1, phase=1)
-        sim.sim_fail_call(b"RP1SPI", 1, -536870206, False)          # the mode is refused once: the transfer sets it again
+        sim.sim_fail_call(b"RP1SPIBus", 1, -536870206, False)          # the mode is refused once: the transfer sets it again
         with connected as bus:
             bus.write(b"1")
         self.assertEqual(sim.sim_spi_last(None, 0).mode, 3)

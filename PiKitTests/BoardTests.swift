@@ -73,7 +73,7 @@ struct BoardTests {
 
     /// With a class that every Mac has in place of the driver.
     @Test func findsADriverUnderItsOldOrNewName() {
-        #expect(Set(SystemBoard.fanDriverNames) == ["RP1Fan", "RaspberryPiRP1Fan"])
+        #expect(SystemBoard.fanDriverNames == ["RP1Fan", "RaspberryPiRP1Fan"])
         for names in [["NoSuchDriver", "IOPlatformExpertDevice"], ["IOPlatformExpertDevice", "NoSuchDriver"]] {
             let service = SystemBoard.service(named: names)
             #expect(service != IO_OBJECT_NULL)

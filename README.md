@@ -7,9 +7,9 @@
 
 Tools for macOS on a Raspberry Pi 5: an app that shows how the board is doing, the commands that Raspberry Pi owners know, and the pins of the header for Swift, C and Python.
 
-**Most of it needs drivers that are not public yet.** Without them it builds, the tests run on any Mac with Apple silicon, and debug builds show a simulated board. On a Pi without a driver, the commands say that it is missing, and Pi Settings leaves out the pages that need it.
+**Most of it needs drivers, and not all of them are public yet.** Without them it builds, the tests run on any Mac with Apple silicon, and debug builds show a simulated board. On a Pi without a driver, the commands say that it is missing, and Pi Settings leaves out the pages that need it.
 
-How macOS gets onto a Raspberry Pi 5 is not part of this project. Its kernel is at [pitayaOS/xnu](https://github.com/pitayaOS/xnu); the loader and most drivers are not public yet.
+How macOS gets onto a Raspberry Pi 5 is not part of this project. Its kernel is at [pitayaOS/xnu](https://github.com/pitayaOS/xnu), and the drivers for the header and the fan are at [pitayaOS/RP1](https://github.com/pitayaOS/RP1). The loader and other drivers are not public yet.
 
 ## What is in it
 
@@ -32,7 +32,7 @@ Seen on a Raspberry Pi 5 with macOS 26.5:
 |---|---|
 | Temperature, throttling, clocks, voltages | BCM2712Mailbox |
 | Highest processor speed that is set | BCM2712Clocks |
-| Fan speed | RaspberryPiRP1Fan |
+| Fan speed | RP1Fan |
 | Speed of PCI Express | BroadcomBCM2712PCIe |
 | Restart of the Wi-Fi chip, when 5 GHz is slow | InfineonCYW43455 |
 | GPIO, PWM, I2C and SPI, with a sensor on I2C and a microcontroller on SPI | RP1Header |

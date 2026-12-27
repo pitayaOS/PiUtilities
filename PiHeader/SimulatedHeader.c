@@ -8,6 +8,7 @@
 #include "HeaderPort.h"
 #include <mach/mach_time.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -335,6 +336,13 @@ static void let_go(Connection *connection, uint32_t mask) {
 static int service_of(const char *name) {
     return !strcmp(name, kHeaderGPIOService) ? GPIO : !strcmp(name, kHeaderPWMService) ? PWM : !strcmp(name, kHeaderI2CService) ? I2C :
            !strcmp(name, kHeaderSPIService) ? SPI : -1;
+}
+
+/// For what a test plans: with a wrong name it would never happen, and the test would pass without it.
+static int planned_service(const char *name) {
+    int service = service_of(name);
+    if (service < 0) { fprintf(stderr, "the simulated header has no service %s\n", name); abort(); }
+    return service;
 }
 
 static bool sim_exists(const char *service, const char *name) {
@@ -1120,7 +1128,7 @@ void sim_pwm_away(bool is_away) {
 
 void sim_at_call(const char *service, uint32_t selector, bool after, void (*action)(void)) {
     pthread_mutex_lock(&lock);
-    moment.service = service_of(service);
+    moment.service = planned_service(service);
     moment.selector = selector;
     moment.after = after;
     moment.action = action;
@@ -1129,7 +1137,7 @@ void sim_at_call(const char *service, uint32_t selector, bool after, void (*acti
 
 void sim_fail_call(const char *service, uint32_t selector, int error, bool is_done) {
     pthread_mutex_lock(&lock);
-    failure.service = service_of(service);
+    failure.service = planned_service(service);
     failure.selector = selector;
     failure.error = error;
     failure.is_done = is_done;

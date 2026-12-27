@@ -30,7 +30,7 @@ struct FanControllerTests {
         #expect(FanController.Choice.automatic.curve == nil && FanController.Choice.quieter.curve == nil)
     }
 
-    /// Up to RaspberryPiRP1Fan 1.6 it would do nothing, so it is not there. What was chosen counts again with a driver that can do it.
+    /// Up to RP1Fan 1.6 it would do nothing, so it is not there. What was chosen counts again with a driver that can do it.
     @Test(.timeLimit(.minutes(1))) func quieterNeedsADriverThatAllowsIt() async throws {
         defaults.values.set("quieter", forKey: "FanCurve")
         let fan = controller()
