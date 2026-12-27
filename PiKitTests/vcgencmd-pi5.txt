@@ -1,0 +1,124 @@
+=== vcgencmd 
+Usage: vcgencmd command [ params ]$
+Send a command to the VideoCore and print the result.$
+$
+Without any argument this information is shown.$
+$
+Use the command 'vcgencmd commands' to get a list of available commands$
+$
+Exit status:$
+   0    command completed successfully$
+ else   VideoCore returned an error$
+$
+For further documentation please see$
+https://www.raspberrypi.com/documentation/computers/os.html#vcgencmd$
+$
+exit 0
+=== vcgencmd commands
+commands="commands, set_logging, bootloader_config, bootloader_version, cache_flush, codec_enabled, get_mem, get_rsts, measure_clock, measure_temp, measure_volts, get_hvs_asserts, get_config, get_throttled, pmicrd, pmicwr, read_ring_osc, version, readmr, otp_dump, pmic_read_adc, power_monitor"$
+exit 0
+=== vcgencmd version
+2026/05/11 12:20:02 $
+Copyright (c) 2012 Broadcom$
+version 66f33f7e (release) (embedded)$
+exit 0
+=== vcgencmd measure_temp
+temp=40.6'C$
+exit 0
+=== vcgencmd get_throttled
+throttled=0x0$
+exit 0
+=== vcgencmd measure_clock
+vc_gencmd_read_response returned -1$
+error=2 error_msg="Invalid arguments"$
+exit 255
+=== vcgencmd measure_clock arm
+frequency(0)=2400027136$
+exit 0
+=== vcgencmd measure_clock core
+frequency(0)=910007424$
+exit 0
+=== vcgencmd measure_clock nonsense
+frequency(0)=0$
+exit 0
+=== vcgencmd measure_volts
+volt=0.8658V$
+exit 0
+=== vcgencmd measure_volts core
+volt=0.8658V$
+exit 0
+=== vcgencmd measure_volts sdram_c
+volt=0.6000V$
+exit 0
+=== vcgencmd measure_volts nonsense
+bad argument$
+exit 0
+=== vcgencmd pmic_read_adc
+ 3V7_WL_SW_A current(0)=0.07612254A$
+   3V3_SYS_A current(1)=0.06733918A$
+   1V8_SYS_A current(2)=0.12589500A$
+  DDR_VDD2_A current(3)=0.00097593A$
+  DDR_VDDQ_A current(4)=0.00000000A$
+   1V1_SYS_A current(5)=0.24691030A$
+    0V8_SW_A current(6)=0.22446390A$
+  VDD_CORE_A current(7)=0.67867990A$
+   3V3_DAC_A current(17)=0.00000000A$
+   3V3_ADC_A current(18)=0.00000000A$
+   0V8_AON_A current(16)=0.00305250A$
+      HDMI_A current(22)=0.00818070A$
+ 3V7_WL_SW_V volt(8)=3.71555200V$
+   3V3_SYS_V volt(9)=3.32209700V$
+   1V8_SYS_V volt(10)=1.80512600V$
+  DDR_VDD2_V volt(11)=1.10769100V$
+  DDR_VDDQ_V volt(12)=0.60183090V$
+   1V1_SYS_V volt(13)=1.10586000V$
+    0V8_SW_V volt(14)=0.80146440V$
+  VDD_CORE_V volt(15)=0.87274640V$
+   3V3_DAC_V volt(20)=3.32325700V$
+   3V3_ADC_V volt(21)=3.31409900V$
+   0V8_AON_V volt(19)=0.80234350V$
+      HDMI_V volt(23)=5.14560000V$
+     EXT5V_V volt(24)=5.13890000V$
+      BATT_V volt(25)=3.05811700V$
+exit 0
+=== vcgencmd pmic_read_adc EXT5V_V
+     EXT5V_V volt(24)=5.14694000V$
+exit 0
+=== vcgencmd pmic_read_adc nonsense
+ 3V7_WL_SW_A current(0)=0.07514661A$
+   3V3_SYS_A current(1)=0.06636324A$
+   1V8_SYS_A current(2)=0.12296720A$
+  DDR_VDD2_A current(3)=0.00585558A$
+  DDR_VDDQ_A current(4)=0.00000000A$
+   1V1_SYS_A current(5)=0.23617510A$
+    0V8_SW_A current(6)=0.22543980A$
+  VDD_CORE_A current(7)=0.66975000A$
+   3V3_DAC_A current(17)=0.00000000A$
+   3V3_ADC_A current(18)=0.00000000A$
+   0V8_AON_A current(16)=0.00293040A$
+      HDMI_A current(22)=0.00854700A$
+ 3V7_WL_SW_V volt(8)=3.71555200V$
+   3V3_SYS_V volt(9)=3.31838500V$
+   1V8_SYS_V volt(10)=1.80073100V$
+  DDR_VDD2_V volt(11)=1.10805800V$
+  DDR_VDDQ_V volt(12)=0.60915690V$
+   1V1_SYS_V volt(13)=1.10586000V$
+    0V8_SW_V volt(14)=0.80109810V$
+  VDD_CORE_V volt(15)=0.87274640V$
+   3V3_DAC_V volt(20)=3.32325700V$
+   3V3_ADC_V volt(21)=3.31593100V$
+   0V8_AON_V volt(19)=0.80234350V$
+      HDMI_V volt(23)=5.15096000V$
+     EXT5V_V volt(24)=5.14292000V$
+      BATT_V volt(25)=3.05897100V$
+exit 0
+=== vcgencmd get_config usb_max_current_enable
+usb_max_current_enable=1$
+exit 0
+=== vcgencmd nonsense
+vc_gencmd_read_response returned -1$
+error=1 error_msg="Command not registered"$
+exit 255
+=== supply
+ 00 00 13 88
+Revision	: d04171

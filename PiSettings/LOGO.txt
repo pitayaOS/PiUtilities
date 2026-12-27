@@ -1,0 +1,11 @@
+The Pitaya name and logo are not covered by this project's licence.
+Copyright 2026 Alex Garcia. All rights reserved.
+
+These files are left out of the Apache License 2.0:
+
+  PiSettings/AppIcon.icon, with Assets/logo-color.png and Assets/logo-white.png
+  PiSettings/Assets.xcassets/MenuBarLogo.imageset/MenuBarLogo.svg
+
+A version of your own needs its own icon, and cannot use the Pitaya name or logo.
+Put your pictures in the place of these, under the same names: AppIcon.icon is made
+with Apple's Icon Composer, MenuBarLogo.svg is black and 18 x 18 points.

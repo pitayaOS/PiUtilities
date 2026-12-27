@@ -1,0 +1,136 @@
+#!/bin/bash
+# Copyright 2026 Alex Garcia
+# SPDX-License-Identifier: Apache-2.0
+# Builds into build/, signed for this Mac only ("ad hoc").
+#
+#   Tools/build.sh                 everything, Release: the app, the commands, the libraries, and the Python packages in build/wheels
+#   Tools/build.sh test            every unit test; the bundles run side by side
+#   Tools/build.sh test vcgencmd   one bundle: PiHeader, PiPins, pinctrl, i2cdetect, pigpiod, PiKit, vcgencmd, piconfig, PiSettings or python
+#   Tools/build.sh snapshots <folder>   pictures of Pi Settings in seven states of the board
+set -euo pipefail
+cd "$(dirname "$0")/.."
+common=(-project PiUtilities.xcodeproj -scheme "All Tools" -destination "platform=macOS,arch=arm64")
+# A folder for each configuration, so that a release build and the tests can run at the same time.
+data=build/DerivedData
+mkdir -p build/logs
+
+# Shows the compiler's messages without its command lines; the whole log is in build/logs.
+quietly() {
+    local log="build/logs/$1.log"; shift
+    if ! xcodebuild "${common[@]}" -derivedDataPath "$data" "$@" > "$log" 2>&1; then
+        grep -E 'error:|✘|failed' "$log" | sort -u | head -40 || true
+        echo "failed: see $log"
+        return 1
+    fi
+    grep -E '(^|[^a-z])warning: ' "$log" | sort -u | head -20 || true
+}
+
+if [ "${1:-}" = snapshots ]; then
+    folder="$(mkdir -p "$2" && cd "$2" && pwd)"
+    quietly build-for-testing -configuration Debug build-for-testing
+    jobs=()
+    for state in normal undervoltage overheated withoutFirmware withoutFan withoutDrivers anotherMac; do
+        SNAPSHOTS="$folder" SNAPSHOT_STATE="$state" perl -e 'alarm 90; exec @ARGV or die' xcrun xctest build/DerivedData/Build/Products/Debug/PiSettingsTests.xctest \
+            > "build/logs/snapshots-$state.log" 2>&1 &
+        jobs+=($!)
+    done
+    failed=0
+    for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+    [ "$(find "$folder" -name '*.png' | wc -l)" -gt 0 ] || failed=1
+    [ "$failed" = 0 ] || echo "failed: see build/logs/snapshots-*.log"
+    exit "$failed"
+fi
+
+if [ "${1:-}" != test ]; then
+    data=build/ReleaseData
+    quietly release -configuration Release build
+    products="$data/Build/Products/Release"
+    widgets="$products/Pi Settings.app/Contents/PlugIns/PiSettingsWidgets.appex"
+    inside="$products/Pi Settings.app/Contents/Frameworks"
+    Tools/check_instructions.py "$inside/libPiHeader.dylib" "$inside/PiPins.framework/PiPins" "$products/vcgencmd" "$products/piconfig" "$products/pinctrl" "$products/i2cdetect" "$products/pigpiod" "$products/Pi Settings.app/Contents/MacOS/Pi Settings" "$widgets/Contents/MacOS/PiSettingsWidgets" "$products/libPiHeader.dylib" "$products/PiPins.framework/PiPins"
+    for product in "$products/vcgencmd" "$products/piconfig" "$products/pinctrl" "$products/i2cdetect" "$products/pigpiod" "$products/Pi Settings.app" "$widgets" "$products/libPiHeader.dylib" "$products/PiPins.framework" \
+            "$inside/libPiHeader.dylib" "$inside/PiPins.framework"; do
+        codesign --verify --strict --deep "$product"
+        # Only the widgets need an entitlement, the sandbox. One that is not allowed keeps a program from starting.
+        entitlements="$(codesign -d --entitlements - "$product" 2>/dev/null | sed -n 's/.*\[Key\] //p')"
+        expected=""; [ "$product" != "$widgets" ] || expected=com.apple.security.app-sandbox
+        [ "$entitlements" = "$expected" ] || { echo "error: entitlements in $product: ${entitlements:-none}"; exit 1; }
+        signature="$(codesign -dv "$product" 2>&1)"
+        [[ "$signature" =~ flags=[^\ ]*runtime ]] || { echo "error: no hardened runtime in $product"; exit 1; }
+    done
+    # A picture that is missing in the app would be an empty place in the menu bar, and no error.
+    pictures="$(xcrun assetutil --info "$products/Pi Settings.app/Contents/Resources/Assets.car")"
+    for name in AppIcon MenuBarLogo; do grep -q "\"Name\" : \"$name\"" <<< "$pictures" || { echo "error: no picture $name in Pi Settings"; exit 1; }; done
+    # The simulated header is for debug builds only.
+    if nm -gU "$products/libPiHeader.dylib" | grep -v ' _ph_'; then echo "error: libPiHeader exports more than its interface"; exit 1; fi
+    for binary in "$products/pinctrl" "$products/i2cdetect" "$products/pigpiod" "$products/Pi Settings.app/Contents/MacOS/Pi Settings" "$inside/libPiHeader.dylib" "$inside/PiPins.framework/PiPins"; do
+        if nm "$binary" | grep ' _sim_'; then echo "error: the simulated header is in $binary"; exit 1; fi
+    done
+    # No program may read the board's serial number or hardware ID.
+    for binary in "$products/Pi Settings.app/Contents/MacOS/Pi Settings" "$widgets/Contents/MacOS/PiSettingsWidgets" "$inside/PiPins.framework/PiPins" "$products/libPiHeader.dylib" \
+        "$products"/{vcgencmd,piconfig,pinctrl,i2cdetect,pigpiod}; do
+        [ -s "$binary" ] || { echo "error: nothing to look at: $binary"; exit 1; }
+        if LC_ALL=C grep -aqE 'IOPlatformSerialNumber|IOPlatformUUID|serial-number|gethostuuid|system_profiler' "$binary"; then echo "error: $binary asks for the board's serial number or hardware ID"; exit 1; fi
+    done
+    # Without the declaration or its picture macOS shows an unknown Mac, and nobody would hear of it.
+    contents="$products/Pi Settings.app/Contents"; declared=UTExportedTypeDeclarations:0
+    [ "$(/usr/libexec/PlistBuddy -c "Print :$declared:UTTypeTagSpecification:com.apple.device-model-code:0" "$contents/Info.plist")" = "RaspberryPi5,1" ] \
+        && [ "$(/usr/libexec/PlistBuddy -c "Print :$declared:UTTypeConformsTo:0" "$contents/Info.plist")" = com.apple.mac ] \
+        && [ -s "$contents/Resources/$(/usr/libexec/PlistBuddy -c "Print :$declared:UTTypeIcons:UTTypeIconFile" "$contents/Info.plist")" ] \
+        && [ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$contents/Info.plist")" = io.xcr.PiSettings ] || { echo "error: Pi Settings doesn't declare this computer's picture"; exit 1; }
+    # With it macOS doesn't make the app active when somebody opens it, and the window comes up behind the others.
+    if /usr/libexec/PlistBuddy -c "Print :LSUIElement" "$contents/Info.plist" > /dev/null 2>&1; then echo "error: Pi Settings is declared as an app without a place in the Dock"; exit 1; fi
+    Tools/make_wheels.py "$products/libPiHeader.dylib" build/wheels
+    # Each pip has its own opinion on what a package may say.
+    for python in /usr/bin/python3 /opt/homebrew/bin/python3; do
+        [ -x "$python" ] || continue
+        trial="$(mktemp -d)"
+        "$python" -m pip install --quiet --disable-pip-version-check --no-index --find-links build/wheels --target "$trial" lgpio smbus smbus2 spidev gpiod
+        PYTHONPATH="$trial" "$python" -c 'import lgpio, smbus, spidev, gpiod.line, piheader.blinka, piheader.pulses'
+        rm -r "$trial"
+    done
+    echo "in $products: Pi Settings.app, vcgencmd, piconfig, pinctrl, i2cdetect, pigpiod, libPiHeader.dylib, PiPins.framework"
+    exit
+fi
+
+quietly build-for-testing -configuration Debug build-for-testing
+pythons=()
+if [ -z "${2:-}" ] || [ "$2" = python ]; then
+    # The oldest Python that the modules are for comes with Xcode, and Homebrew's is a new one. build/libraries has the libraries of others, if somebody has made it: see Python/tests/libraries.txt.
+    for python in /usr/bin/python3 /opt/homebrew/bin/python3 build/libraries/bin/python; do [ ! -x "$python" ] || pythons+=("$python"); done
+fi
+if [ "${2:-}" = python ]; then bundles=(); elif [ -n "${2:-}" ]; then bundles=("$2Tests"); else bundles=(PiHeaderTests PiPinsTests pinctrlTests i2cdetectTests pigpiodTests PiKitTests vcgencmdTests piconfigTests PiSettingsTests); fi
+products=build/DerivedData/Build/Products/Debug
+jobs=()
+# Bash 3.2, which macOS has, takes an empty list for an unset one.
+for bundle in ${bundles[@]+"${bundles[@]}"}; do
+    # The alarm lives on through exec: a test that hangs ends after two minutes, and its log says which one had begun.
+    # Freed memory is overwritten, so that using it is noticed.
+    MallocScribble=1 perl -e 'alarm 120; exec @ARGV or die' xcrun xctest "$products/$bundle.xctest" > "build/logs/$bundle.log" 2>&1 &
+    jobs+=($!)
+done
+python_jobs=()
+for index in "${!pythons[@]}"; do
+    PIHEADER_LIBRARY="$PWD/$products/libPiHeader.dylib" PYTHONDONTWRITEBYTECODE=1 perl -e 'alarm 120; exec @ARGV or die' \
+        "${pythons[$index]}" -m unittest discover -s Python/tests > "build/logs/python-$index.log" 2>&1 &
+    python_jobs+=($!)
+done
+failed=0
+for index in "${!python_jobs[@]}"; do
+    log="build/logs/python-$index.log"
+    if wait "${python_jobs[$index]}" && grep -qE '^Ran [1-9][0-9]* tests' "$log"; then
+        echo "${pythons[$index]}: $(grep -E '^Ran ' "$log"), $(tail -1 "$log")"
+    else
+        echo "${pythons[$index]}: FAILED, see $log"; grep -E '^(FAIL|ERROR):' "$log" | head -20 || true; failed=1
+    fi
+done
+for index in "${!jobs[@]}"; do
+    log="build/logs/${bundles[$index]}.log"
+    # No tests at all is a failure too.
+    if wait "${jobs[$index]}" && grep -qE 'Test run with [1-9][0-9]* tests? .*passed' "$log"; then
+        echo "${bundles[$index]}: $(grep -oE 'Test run with .*' "$log" | tail -1)"
+    else
+        echo "${bundles[$index]}: FAILED, see $log"; grep -E '✘' "$log" | head -20 || true; failed=1
+    fi
+done
+exit "$failed"

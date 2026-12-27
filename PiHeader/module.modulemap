@@ -1,0 +1,12 @@
+// Copyright 2026 Alex Garcia
+// SPDX-License-Identifier: Apache-2.0
+
+module PiHeader {
+    header "PiHeader.h"
+    header "HeaderCalls.h"
+    export *
+    explicit module Simulation {
+        header "SimulatedHeader.h"
+        export *
+    }
+}

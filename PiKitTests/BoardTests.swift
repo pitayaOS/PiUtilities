@@ -1,0 +1,102 @@
+// Copyright 2026 Alex Garcia
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import IOKit
+@testable import PiKit
+import Testing
+
+/// On a Raspberry Pi with its drivers, a test must not expect that they are missing, and must not change their settings.
+let isOnRaspberryPi = (try? SystemBoard().identity()) != nil
+
+struct BoardTests {
+    @Test func fullReading() throws {
+        let board = Board(source: SimulatedBoard())
+        let reading = board.reading(.full)
+        #expect(reading.temperature == 40.6)
+        #expect(reading.throttling == [])
+        #expect(reading.fan?.rpm == 2794)
+        #expect(reading.pcieLink == PCIeLink(generation: 3))
+        #expect(reading.clocks[.arm] == 2_400_027_136)
+        #expect(reading.coreVoltage == 0.8658)
+        #expect(reading.inputVoltage == 5.1389)
+        #expect(reading.clockBatteryVoltage == 3.058117)
+        #expect(reading.firmwareError == nil)
+        #expect(board.firmwareVersion()?.hash == "66f33f7e")
+        #expect(board.usbMaxCurrent() == true)
+        #expect(try board.identity().revision == nil)
+        let identity = board.completed(try board.identity())
+        #expect(identity.name == "Raspberry Pi 5 Model B")
+        #expect(identity.memoryGigabytes == 8)
+        #expect(identity.supplyCurrent == 5000)
+    }
+
+    @Test func summaryLeavesOutTheRest() {
+        let reading = Board(source: SimulatedBoard()).reading(.summary)
+        #expect(reading.temperature != nil && reading.throttling != nil && reading.fan != nil)
+        #expect(reading.clocks.isEmpty && reading.powerChannels.isEmpty && reading.coreVoltage == nil && reading.pcieLink == nil)
+    }
+
+    /// The board without the mailbox's driver.
+    @Test func withoutFirmware() throws {
+        let board = Board(source: SimulatedBoard(.withoutFirmware))
+        let reading = board.reading(.full)
+        #expect(reading.temperature == 40.6)
+        #expect(reading.throttling == nil)
+        #expect(reading.inputVoltage == nil)
+        #expect(reading.clocks.isEmpty)
+        #expect(reading.firmwareError == .driverMissing(SystemBoard.mailboxDriver))
+        #expect(board.completed(try board.identity()).name == "Raspberry Pi 5")
+        #expect(board.firmwareVersion() == nil)
+    }
+
+    @Test func noClockBattery() {
+        let source = SimulatedBoard()
+        source.update { state in
+            for index in state.powerChannels.indices where state.powerChannels[index].name == PowerChannel.clockBattery {
+                state.powerChannels[index].value = 0.0008547
+            }
+        }
+        #expect(Board(source: source).reading(.full).clockBatteryVoltage == nil)
+    }
+
+    /// A Mac that is no Raspberry Pi has no values at all, rather than wrong ones.
+    @Test func anotherMac() {
+        let source = SystemBoard(model: "Mac16,5")
+        #expect(throws: BoardError.notRaspberryPi) { try source.identity() }
+        #expect(throws: BoardError.notRaspberryPi) { try source.fan() }
+        #expect(throws: BoardError.notRaspberryPi) { try source.response(to: .temperature) }
+        var identity = BoardIdentity(modelIdentifier: "Mac16,5", usableMemory: 0)
+        #expect(throws: BoardError.notRaspberryPi) { try source.complete(&identity) }
+        #expect(Board(source: source).reading(.full).firmwareError == .notRaspberryPi)
+    }
+
+    /// With a class that every Mac has in place of the driver.
+    @Test func findsADriverUnderItsOldOrNewName() {
+        #expect(Set(SystemBoard.fanDriverNames) == ["RP1Fan", "RaspberryPiRP1Fan"])
+        for names in [["NoSuchDriver", "IOPlatformExpertDevice"], ["IOPlatformExpertDevice", "NoSuchDriver"]] {
+            let service = SystemBoard.service(named: names)
+            #expect(service != IO_OBJECT_NULL)
+            IOObjectRelease(service)
+        }
+        #expect(SystemBoard.service(named: ["NoSuchDriver"]) == IO_OBJECT_NULL)
+    }
+
+    /// On a Raspberry Pi without our drivers, as this Mac would be under another name.
+    @Test(.disabled(if: isOnRaspberryPi)) func noDrivers() throws {
+        let source = SystemBoard(model: "RaspberryPi5,1")
+        #expect(try source.identity().name == "Raspberry Pi 5")
+        #expect(throws: BoardError.driverMissing(SystemBoard.fanDriver)) { try source.fan() }
+        #expect(throws: BoardError.driverMissing(SystemBoard.mailboxDriver)) { try source.response(to: .temperature) }
+        #expect(Board(source: source).reading([]).fanError == .driverMissing(SystemBoard.fanDriver))
+    }
+
+    @Test func limitsOfTheClocks() {
+        let all = ClockLimits(clocks: ["ARM Largest (Hz)": 2_400_000_000, "Full Clocks Wanted": true], graphics: ["V3DClockHz": 1_150_000_000])
+        #expect(all == ClockLimits(arm: 2_400_000_000, graphics: 1_150_000_000, isFullSpeedWanted: true))
+        // 0 is a rate that the driver does not know yet.
+        #expect(ClockLimits(clocks: ["ARM Largest (Hz)": 0, "Full Clocks Wanted": false], graphics: [:]) == ClockLimits(isFullSpeedWanted: false))
+        #expect(ClockLimits(clocks: [:], graphics: [:]) == ClockLimits())
+        #expect(SystemBoard(model: "Mac16,1").clockLimits() == ClockLimits())
+    }
+}

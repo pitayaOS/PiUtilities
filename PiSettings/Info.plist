@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- What macOS looks up by the model, to have a picture of this computer. It is gone with the app: no file of the system is touched. -->
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>io.xcr.PiSettings.single-board-computer-3</string>
+			<key>UTTypeDescription</key>
+			<string>Single-Board Computer</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.apple.mac</string>
+			</array>
+			<key>UTTypeIcons</key>
+			<dict>
+				<key>UTTypeIconFile</key>
+				<string>SingleBoardComputer.icns</string>
+			</dict>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>com.apple.device-model-code</key>
+				<array>
+					<string>RaspberryPi5,1</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>io.xcr.PiSettings.compute-module-1</string>
+			<key>UTTypeDescription</key>
+			<string>Compute Module</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.apple.mac</string>
+			</array>
+			<key>UTTypeIcons</key>
+			<dict>
+				<key>UTTypeIconFile</key>
+				<string>ComputeModule.icns</string>
+			</dict>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>com.apple.device-model-code</key>
+				<array>
+					<string>RaspberryPi5,2</string>
+					<string>RaspberryPi5,5</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>io.xcr.PiSettings.keyboard-computer-1</string>
+			<key>UTTypeDescription</key>
+			<string>Keyboard Computer</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.apple.mac</string>
+			</array>
+			<key>UTTypeIcons</key>
+			<dict>
+				<key>UTTypeIconFile</key>
+				<string>KeyboardComputer.icns</string>
+			</dict>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>com.apple.device-model-code</key>
+				<array>
+					<string>RaspberryPi5,3</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>io.xcr.PiSettings.keyboard-computer-lit-1</string>
+			<key>UTTypeDescription</key>
+			<string>Keyboard Computer</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.apple.mac</string>
+			</array>
+			<key>UTTypeIcons</key>
+			<dict>
+				<key>UTTypeIconFile</key>
+				<string>KeyboardComputerLit.icns</string>
+			</dict>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>com.apple.device-model-code</key>
+				<array>
+					<string>RaspberryPi5,4</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>

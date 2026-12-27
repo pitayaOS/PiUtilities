@@ -1,0 +1,975 @@
+{
+  "default-configuration": "Release",
+  "configurations": [
+    "Debug",
+    "Release"
+  ],
+  "localizations": {
+    "development": "en",
+    "supported": [
+      "en",
+      "Base"
+    ]
+  },
+  "files": [
+    {
+      "kind": "folder",
+      "path": "PiKit",
+      "target-membership": [
+        "PiKit"
+      ],
+      "membership-exceptions": [
+        {
+          "target": "PiKit",
+          "exclusions": [
+            "Mailbox/module.modulemap",
+            "Fan/module.modulemap",
+            "Light/module.modulemap"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "PiHeader",
+      "target-membership": [
+        "PiHeader",
+        "pinctrl",
+        "i2cdetect",
+        "pigpiod"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "PiHeaderTests",
+      "target-membership": [
+        "PiHeaderTests"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "PiPins",
+      "target-membership": [
+        "PiPins"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "PiPinsTests",
+      "target-membership": [
+        "PiPinsTests"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "pinctrl",
+      "target-membership": [
+        "pinctrl",
+        "pinctrlTests"
+      ],
+      "membership-exceptions": [
+        {
+          "target": "pinctrlTests",
+          "exclusions": [
+            "main.swift"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "pinctrlTests",
+      "target-membership": [
+        "pinctrlTests"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "i2cdetect",
+      "target-membership": [
+        "i2cdetect",
+        "i2cdetectTests"
+      ],
+      "membership-exceptions": [
+        {
+          "target": "i2cdetectTests",
+          "exclusions": [
+            "main.swift"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "i2cdetectTests",
+      "target-membership": [
+        "i2cdetectTests"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "pigpiod",
+      "target-membership": [
+        "pigpiod",
+        "pigpiodTests"
+      ],
+      "membership-exceptions": [
+        {
+          "target": "pigpiodTests",
+          "exclusions": [
+            "main.swift"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "pigpiodTests",
+      "target-membership": [
+        "pigpiodTests"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "PiSettings",
+      "target-membership": [
+        "PiSettings",
+        "PiSettingsTests"
+      ],
+      "membership-exceptions": [
+        {
+          "target": "PiSettingsTests",
+          "exclusions": [
+            "Assets.xcassets",
+            "AppIcon.icon",
+            "LOGO.txt",
+            "PiSettingsApp.swift",
+            "Info.plist",
+            "SingleBoardComputer.icns",
+            "ComputeModule.icns",
+            "KeyboardComputer.icns",
+            "KeyboardComputerLit.icns"
+          ]
+        },
+        {
+          "target": "PiSettings",
+          "exclusions": [
+            "Info.plist",
+            "LOGO.txt"
+          ]
+        },
+        {
+          "target": "PiSettingsWidgets",
+          "inclusions": [
+            "Wording.swift"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "PiSettingsWidgets",
+      "target-membership": [
+        "PiSettingsWidgets",
+        "PiSettingsTests"
+      ],
+      "membership-exceptions": [
+        {
+          "target": "PiSettingsWidgets",
+          "exclusions": [
+            "Info.plist"
+          ]
+        },
+        {
+          "target": "PiSettingsTests",
+          "exclusions": [
+            "Info.plist",
+            "PiSettingsWidgets.swift"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "vcgencmd",
+      "target-membership": [
+        "vcgencmd",
+        "vcgencmdTests"
+      ],
+      "membership-exceptions": [
+        {
+          "target": "vcgencmdTests",
+          "exclusions": [
+            "main.swift"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "piconfig",
+      "target-membership": [
+        "piconfig",
+        "piconfigTests"
+      ],
+      "membership-exceptions": [
+        {
+          "target": "piconfigTests",
+          "exclusions": [
+            "main.swift"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "piconfigTests",
+      "target-membership": [
+        "piconfigTests"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "PiKitTests",
+      "target-membership": [
+        "PiKitTests"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "vcgencmdTests",
+      "target-membership": [
+        "vcgencmdTests"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "PiSettingsTests",
+      "target-membership": [
+        "PiSettingsTests"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "Documents"
+    },
+    {
+      "kind": "group",
+      "name": "Products",
+      "children": [
+        {
+          "path": "<PRODUCTS>/PiKit.framework",
+          "id": "5250495554494C0001000001",
+          "type": "wrapper.framework",
+          "index": false,
+          "target-membership": [
+            "PiSettings/frameworks",
+            "vcgencmd/frameworks",
+            "PiKitTests/frameworks",
+            "vcgencmdTests/frameworks",
+            "PiSettingsTests/frameworks",
+            "PiSettingsWidgets/frameworks",
+            "piconfig/frameworks",
+            "piconfigTests/frameworks"
+          ]
+        },
+        {
+          "path": "<PRODUCTS>/libPiHeader.dylib",
+          "id": "5250495554494C0001000008",
+          "type": "compiled.mach-o.dylib",
+          "index": false,
+          "target-membership": [
+            "PiHeaderTests/frameworks",
+            "PiPins/frameworks",
+            "PiPinsTests/frameworks",
+            "pinctrlTests/frameworks",
+            "i2cdetectTests/frameworks",
+            "pigpiodTests/frameworks",
+            "PiSettings/frameworks",
+            {
+              "build-phase": "PiSettings/copy/Embed Frameworks",
+              "code-sign-on-copy": true
+            },
+            "PiSettingsTests/frameworks"
+          ]
+        },
+        {
+          "path": "<PRODUCTS>/PiPins.framework",
+          "id": "5250495554494C000100000A",
+          "type": "wrapper.framework",
+          "index": false,
+          "target-membership": [
+            "PiPinsTests/frameworks",
+            "PiSettings/frameworks",
+            {
+              "build-phase": "PiSettings/copy/Embed Frameworks",
+              "code-sign-on-copy": true,
+              "header-preservation": "remove-on-copy"
+            },
+            "PiSettingsTests/frameworks"
+          ]
+        },
+        {
+          "path": "<PRODUCTS>/Pi Settings.app",
+          "id": "5250495554494C0001000002",
+          "type": "wrapper.application",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/vcgencmd",
+          "id": "5250495554494C0001000003",
+          "type": "compiled.mach-o.executable",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/piconfig",
+          "id": "5250495554494C0001000012",
+          "type": "compiled.mach-o.executable",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/pinctrl",
+          "id": "5250495554494C000100000C",
+          "type": "compiled.mach-o.executable",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/i2cdetect",
+          "id": "5250495554494C000100000E",
+          "type": "compiled.mach-o.executable",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/pigpiod",
+          "id": "5250495554494C0001000010",
+          "type": "compiled.mach-o.executable",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/PiSettingsWidgets.appex",
+          "id": "5250495554494C0001000007",
+          "type": "wrapper.app-extension",
+          "index": false,
+          "target-membership": [
+            "PiSettings/copy/Embed Widgets"
+          ]
+        },
+        {
+          "path": "<PRODUCTS>/PiKitTests.xctest",
+          "id": "5250495554494C0001000004",
+          "type": "wrapper.cfbundle",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/vcgencmdTests.xctest",
+          "id": "5250495554494C0001000005",
+          "type": "wrapper.cfbundle",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/PiSettingsTests.xctest",
+          "id": "5250495554494C0001000006",
+          "type": "wrapper.cfbundle",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/PiHeaderTests.xctest",
+          "id": "5250495554494C0001000009",
+          "type": "wrapper.cfbundle",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/PiPinsTests.xctest",
+          "id": "5250495554494C000100000B",
+          "type": "wrapper.cfbundle",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/pinctrlTests.xctest",
+          "id": "5250495554494C000100000D",
+          "type": "wrapper.cfbundle",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/i2cdetectTests.xctest",
+          "id": "5250495554494C000100000F",
+          "type": "wrapper.cfbundle",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/pigpiodTests.xctest",
+          "id": "5250495554494C0001000011",
+          "type": "wrapper.cfbundle",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/piconfigTests.xctest",
+          "id": "5250495554494C0001000013",
+          "type": "wrapper.cfbundle",
+          "index": false
+        }
+      ]
+    }
+  ],
+  "targets": [
+    {
+      "name": "PiKit",
+      "id": "5250495554494C0000000001",
+      "product": "Products/PiKit.framework",
+      "product-type": "framework",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "DEFINES_MODULE": "YES",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "MACH_O_TYPE": "staticlib",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.PiKit",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "YES"
+      }
+    },
+    {
+      "name": "PiSettingsWidgets",
+      "id": "5250495554494C0000000007",
+      "product": "Products/PiSettingsWidgets.appex",
+      "product-type": "app-extension",
+      "dependencies": [
+        "PiKit"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "APPLICATION_EXTENSION_API_ONLY": "YES",
+        "CODE_SIGN_ENTITLEMENTS": "PiSettingsWidgets/PiSettingsWidgets.entitlements",
+        "ENABLE_APP_SANDBOX": "YES",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "PiSettingsWidgets/Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "Pi Settings",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/../Frameworks",
+          "@executable_path/../../../../Frameworks"
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.PiSettings.Widgets",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "YES"
+      }
+    },
+    {
+      "name": "PiSettings",
+      "id": "5250495554494C0000000002",
+      "product": "Products/Pi Settings.app",
+      "product-type": "application",
+      "dependencies": [
+        "PiKit",
+        "PiSettingsWidgets",
+        "PiHeader",
+        "PiPins"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+        {
+          "kind": "copy",
+          "name": "Embed Frameworks",
+          "bundle-base-path": "frameworks-directory"
+        },
+        {
+          "kind": "copy",
+          "name": "Embed Widgets",
+          "bundle-base-path": "plugins-directory"
+        }
+      ],
+      "build-settings": {
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+        "ENABLE_APP_SANDBOX": "NO",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "PiSettings/Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "Pi Settings",
+        "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.utilities",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/../Frameworks"
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.PiSettings",
+        "PRODUCT_MODULE_NAME": "PiSettings",
+        "PRODUCT_NAME": "Pi Settings",
+        "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
+        "SWIFT_INCLUDE_PATHS": [
+          "$(inherited)",
+          "$(SRCROOT)/PiHeader"
+        ]
+      }
+    },
+    {
+      "name": "vcgencmd",
+      "id": "5250495554494C0000000003",
+      "product": "Products/vcgencmd",
+      "product-type": "tool",
+      "dependencies": [
+        "PiKit"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks"
+      ],
+      "build-settings": {
+        "ENTITLEMENTS_REQUIRED": "NO",
+        "OTHER_CODE_SIGN_FLAGS": "--identifier $(PRODUCT_BUNDLE_IDENTIFIER)",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.vcgencmd",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "NO"
+      }
+    },
+    {
+      "name": "piconfig",
+      "id": "5250495554494C0000000012",
+      "product": "Products/piconfig",
+      "product-type": "tool",
+      "dependencies": [
+        "PiKit"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks"
+      ],
+      "build-settings": {
+        "ENTITLEMENTS_REQUIRED": "NO",
+        "OTHER_CODE_SIGN_FLAGS": "--identifier $(PRODUCT_BUNDLE_IDENTIFIER)",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.piconfig",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "NO"
+      }
+    },
+    {
+      "name": "PiKitTests",
+      "id": "5250495554494C0000000004",
+      "product": "Products/PiKitTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "PiKit"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "CODE_SIGN_IDENTITY": "-",
+        "CODE_SIGN_STYLE": "Manual",
+        "DEVELOPMENT_TEAM": "",
+        "ENABLE_HARDENED_RUNTIME": "NO",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.PiKitTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)"
+      }
+    },
+    {
+      "name": "vcgencmdTests",
+      "id": "5250495554494C0000000005",
+      "product": "Products/vcgencmdTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "PiKit"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "CODE_SIGN_IDENTITY": "-",
+        "CODE_SIGN_STYLE": "Manual",
+        "DEVELOPMENT_TEAM": "",
+        "ENABLE_HARDENED_RUNTIME": "NO",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.vcgencmdTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)"
+      }
+    },
+    {
+      "name": "PiSettingsTests",
+      "id": "5250495554494C0000000006",
+      "product": "Products/PiSettingsTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "PiKit",
+        "PiHeader",
+        "PiPins"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "CODE_SIGN_IDENTITY": "-",
+        "CODE_SIGN_STYLE": "Manual",
+        "DEVELOPMENT_TEAM": "",
+        "ENABLE_HARDENED_RUNTIME": "NO",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@loader_path/../../.."
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.PiSettingsTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
+        "SWIFT_INCLUDE_PATHS": [
+          "$(inherited)",
+          "$(SRCROOT)/PiHeader"
+        ]
+      }
+    },
+    {
+      "name": "piconfigTests",
+      "id": "5250495554494C0000000013",
+      "product": "Products/piconfigTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "PiKit"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "CODE_SIGN_IDENTITY": "-",
+        "CODE_SIGN_STYLE": "Manual",
+        "DEVELOPMENT_TEAM": "",
+        "ENABLE_HARDENED_RUNTIME": "NO",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.piconfigTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)"
+      }
+    },
+    {
+      "name": "PiHeader",
+      "id": "5250495554494C0000000008",
+      "product": "Products/libPiHeader.dylib",
+      "product-type": "library.dynamic",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "EXECUTABLE_PREFIX": "lib",
+        "GCC_C_LANGUAGE_STANDARD": "c17",
+        "GCC_PREPROCESSOR_DEFINITIONS[config=Debug]": [
+          "DEBUG=1",
+          "$(inherited)"
+        ],
+        "GCC_SYMBOLS_PRIVATE_EXTERN": "YES",
+        "GCC_TREAT_WARNINGS_AS_ERRORS": "YES",
+        "LD_DYLIB_INSTALL_NAME": "@rpath/libPiHeader.dylib",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.PiHeader",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "YES",
+        "WARNING_CFLAGS": [
+          "-Wall",
+          "-Wextra",
+          "-Wshadow"
+        ]
+      }
+    },
+    {
+      "name": "PiHeaderTests",
+      "id": "5250495554494C0000000009",
+      "product": "Products/PiHeaderTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "PiHeader"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "CODE_SIGN_IDENTITY": "-",
+        "CODE_SIGN_STYLE": "Manual",
+        "DEVELOPMENT_TEAM": "",
+        "ENABLE_HARDENED_RUNTIME": "NO",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@loader_path/../../.."
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.PiHeaderTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/PiHeader"
+      }
+    },
+    {
+      "name": "PiPins",
+      "id": "5250495554494C000000000A",
+      "product": "Products/PiPins.framework",
+      "product-type": "framework",
+      "dependencies": [
+        "PiHeader"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "DEFINES_MODULE": "YES",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "LD_DYLIB_INSTALL_NAME": "@rpath/PiPins.framework/Versions/A/PiPins",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@loader_path/../../.."
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.PiPins",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "YES",
+        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/PiHeader",
+        "SWIFT_TREAT_WARNINGS_AS_ERRORS": "YES"
+      }
+    },
+    {
+      "name": "PiPinsTests",
+      "id": "5250495554494C000000000B",
+      "product": "Products/PiPinsTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "PiHeader",
+        "PiPins"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "CODE_SIGN_IDENTITY": "-",
+        "CODE_SIGN_STYLE": "Manual",
+        "DEVELOPMENT_TEAM": "",
+        "ENABLE_HARDENED_RUNTIME": "NO",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@loader_path/../../.."
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.PiPinsTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/PiHeader"
+      }
+    },
+    {
+      "name": "pinctrl",
+      "id": "5250495554494C000000000C",
+      "product": "Products/pinctrl",
+      "product-type": "tool",
+      "build-phases": [
+        "compile-sources",
+        "frameworks"
+      ],
+      "build-settings": {
+        "ENTITLEMENTS_REQUIRED": "NO",
+        "GCC_C_LANGUAGE_STANDARD": "c17",
+        "GCC_PREPROCESSOR_DEFINITIONS[config=Debug]": [
+          "DEBUG=1",
+          "$(inherited)"
+        ],
+        "GCC_TREAT_WARNINGS_AS_ERRORS": "YES",
+        "OTHER_CODE_SIGN_FLAGS": "--identifier $(PRODUCT_BUNDLE_IDENTIFIER)",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.pinctrl",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "NO",
+        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/PiHeader",
+        "WARNING_CFLAGS": [
+          "-Wall",
+          "-Wextra",
+          "-Wshadow"
+        ]
+      }
+    },
+    {
+      "name": "pinctrlTests",
+      "id": "5250495554494C000000000D",
+      "product": "Products/pinctrlTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "PiHeader"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "CODE_SIGN_IDENTITY": "-",
+        "CODE_SIGN_STYLE": "Manual",
+        "DEVELOPMENT_TEAM": "",
+        "ENABLE_HARDENED_RUNTIME": "NO",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@loader_path/../../.."
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.pinctrlTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/PiHeader"
+      }
+    },
+    {
+      "name": "i2cdetect",
+      "id": "5250495554494C000000000E",
+      "product": "Products/i2cdetect",
+      "product-type": "tool",
+      "build-phases": [
+        "compile-sources",
+        "frameworks"
+      ],
+      "build-settings": {
+        "ENTITLEMENTS_REQUIRED": "NO",
+        "GCC_C_LANGUAGE_STANDARD": "c17",
+        "GCC_PREPROCESSOR_DEFINITIONS[config=Debug]": [
+          "DEBUG=1",
+          "$(inherited)"
+        ],
+        "GCC_TREAT_WARNINGS_AS_ERRORS": "YES",
+        "OTHER_CODE_SIGN_FLAGS": "--identifier $(PRODUCT_BUNDLE_IDENTIFIER)",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.i2cdetect",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "NO",
+        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/PiHeader",
+        "WARNING_CFLAGS": [
+          "-Wall",
+          "-Wextra",
+          "-Wshadow"
+        ]
+      }
+    },
+    {
+      "name": "i2cdetectTests",
+      "id": "5250495554494C000000000F",
+      "product": "Products/i2cdetectTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "PiHeader"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "CODE_SIGN_IDENTITY": "-",
+        "CODE_SIGN_STYLE": "Manual",
+        "DEVELOPMENT_TEAM": "",
+        "ENABLE_HARDENED_RUNTIME": "NO",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@loader_path/../../.."
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.i2cdetectTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/PiHeader"
+      }
+    },
+    {
+      "name": "pigpiod",
+      "id": "5250495554494C0000000010",
+      "product": "Products/pigpiod",
+      "product-type": "tool",
+      "build-phases": [
+        "compile-sources",
+        "frameworks"
+      ],
+      "build-settings": {
+        "ENTITLEMENTS_REQUIRED": "NO",
+        "GCC_C_LANGUAGE_STANDARD": "c17",
+        "GCC_PREPROCESSOR_DEFINITIONS[config=Debug]": [
+          "DEBUG=1",
+          "$(inherited)"
+        ],
+        "GCC_TREAT_WARNINGS_AS_ERRORS": "YES",
+        "OTHER_CODE_SIGN_FLAGS": "--identifier $(PRODUCT_BUNDLE_IDENTIFIER)",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.pigpiod",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "NO",
+        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/PiHeader",
+        "WARNING_CFLAGS": [
+          "-Wall",
+          "-Wextra",
+          "-Wshadow"
+        ]
+      }
+    },
+    {
+      "name": "pigpiodTests",
+      "id": "5250495554494C0000000011",
+      "product": "Products/pigpiodTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "PiHeader"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources"
+      ],
+      "build-settings": {
+        "CODE_SIGN_IDENTITY": "-",
+        "CODE_SIGN_STYLE": "Manual",
+        "DEVELOPMENT_TEAM": "",
+        "ENABLE_HARDENED_RUNTIME": "NO",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@loader_path/../../.."
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.pigpiodTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/PiHeader"
+      }
+    }
+  ],
+  "build-settings": {
+    "ALWAYS_SEARCH_USER_PATHS": "NO",
+    "ARCHS": "arm64",
+    "CLANG_ENABLE_MODULES": "YES",
+    "CODE_SIGN_IDENTITY": "-",
+    "CODE_SIGN_STYLE": "Manual",
+    "CODE_SIGN_INJECT_BASE_ENTITLEMENTS[config=Release]": "NO",
+    "COPY_PHASE_STRIP": "NO",
+    "CURRENT_PROJECT_VERSION": "1",
+    "DEAD_CODE_STRIPPING": "YES",
+    "DEBUG_INFORMATION_FORMAT[config=Debug]": "dwarf",
+    "DEBUG_INFORMATION_FORMAT[config=Release]": "dwarf-with-dsym",
+    "DEVELOPMENT_TEAM": "",
+    "ENABLE_HARDENED_RUNTIME": "YES",
+    "ENABLE_TESTABILITY[config=Debug]": "YES",
+    "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
+    "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",
+    "MACOSX_DEPLOYMENT_TARGET": "26.5",
+    "MARKETING_VERSION": "0.1",
+    "ONLY_ACTIVE_ARCH[config=Debug]": "YES",
+    "SDKROOT": "macosx",
+    "STRING_CATALOG_GENERATE_SYMBOLS": "NO",
+    "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG $(inherited)",
+    "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+    "SWIFT_COMPILATION_MODE[config=Release]": "wholemodule",
+    "SWIFT_EMIT_LOC_STRINGS": "YES",
+    "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
+    "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/PiKit/Mailbox $(SRCROOT)/PiKit/Fan $(SRCROOT)/PiKit/Light",
+    "SWIFT_VERSION": "6.0"
+  },
+  "products-group": "Products",
+  "last-upgrade": "27.3"
+}

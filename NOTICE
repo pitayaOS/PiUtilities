@@ -1,0 +1,9 @@
+PiUtilities
+Copyright 2026 Alex Garcia
+
+Parts are from programs of Raspberry Pi Ltd and Broadcom Europe Ltd, under the
+BSD 3-Clause licence, and from smbus2 by Karl-Petter Lindegaard, under the MIT
+licence. CREDITS.md has their notices.
+
+The Pitaya name and logo are not covered by the licence. All rights to them are
+reserved. PiSettings/LOGO.txt names the files.

@@ -1,0 +1,45 @@
+# What test_libraries.py, test_blinka.py, test_pigpio.py and test_timed.py try, in the versions they were written with.
+# To install them, with Python 3.11 or later and after Tools/build.sh:
+#   python3 -m venv build/libraries
+#   build/libraries/bin/pip install --no-index --find-links build/wheels lgpio smbus2 smbus spidev gpiod
+#   build/libraries/bin/pip install -r Python/tests/libraries.txt
+gpiozero==2.0.1.post3
+pigpio==1.78
+rpi-lgpio==0.6
+RPi.bme280==0.2.4
+luma.oled==3.16.0
+luma.lcd==2.13.0
+pyserial==3.5
+pynmea2==1.19.0
+st7789==1.0.1
+inky==2.8.0
+pillow==13.0.0
+Adafruit-Blinka==10.6.0
+Adafruit-PlatformDetect==3.91.0
+Adafruit-PureIO==1.1.13
+Adafruit-Blinka-Raspberry-Pi-PWM==1.0.2
+adafruit-extended-bus==1.0.2
+adafruit-circuitpython-busdevice==5.2.17
+adafruit-circuitpython-bme280==2.6.32
+adafruit-circuitpython-bme680==3.7.16
+adafruit-circuitpython-sht31d==2.3.31
+adafruit-circuitpython-sht4x==1.0.27
+adafruit-circuitpython-ads1x15==3.0.6
+adafruit-circuitpython-servokit==1.3.24
+adafruit-circuitpython-motorkit==1.6.21
+adafruit-circuitpython-motor==3.5.0
+adafruit-circuitpython-neotrellis==1.3.13
+adafruit-circuitpython-pn532==2.4.9
+adafruit-circuitpython-ssd1306==2.12.24
+adafruit-circuitpython-displayio-ssd1306==3.0.7
+adafruit-circuitpython-rgb-display==3.14.6
+adafruit-circuitpython-mcp3xxx==1.5.2
+adafruit-circuitpython-dotstar==2.2.21
+adafruit-circuitpython-dht==4.0.12
+adafruit-circuitpython-hcsr04==0.4.26
+adafruit-circuitpython-neopixel==6.4.2
+adafruit-circuitpython-neopixel-spi==1.0.16
+adafruit-circuitpython-onewire==2.0.14
+adafruit-circuitpython-ds18x20==1.4.9
+adafruit-circuitpython-hx711==1.1.2
+w1thermsensor==2.3.0

@@ -1,0 +1,23 @@
+-------------------------------------------.
+                                         O |
+             3v3 [ 1]-( 2) 5v              |
+ -- pu no  GPIO2 ( 3)-( 4) 5v              |
+ -- pu no  GPIO3 ( 5)-( 6) gnd             |
+ -- pu no  GPIO4 ( 7)-( 8) GPIO14 a4 pn hi |
+             gnd ( 9)-(10) GPIO15 a4 pu hi |
+ -- pd no GPIO17 (11)-(12) GPIO18 no pd -- |
+ -- pd no GPIO27 (13)-(14) gnd             |
+ -- pd no GPIO22 (15)-(16) GPIO23 no pd -- |
+             3v3 (17)-(18) GPIO24 no pd -- |
+ -- pd no GPIO10 (19)-(20) gnd             |
+ -- pd no  GPIO9 (21)-(22) GPIO25 no pd -- |
+ -- pd no GPIO11 (23)-(24) GPIO8  no pu -- |
+             gnd (25)-(26) GPIO7  no pu -- |
+ hi pu ip  GPIO0 (27)-(28) GPIO1  ip pu hi |
+ -- pu no  GPIO5 (29)-(30) gnd             |
+ -- pu no  GPIO6 (31)-(32) GPIO12 no pd -- |
+ -- pd no GPIO13 (33)-(34) gnd             |
+ -- pd no GPIO19 (35)-(36) GPIO16 no pd -- |
+ -- pd no GPIO26 (37)-(38) GPIO20 no pd -- |
+             gnd (39)-(40) GPIO21 no pd -- |
+                                         O |
