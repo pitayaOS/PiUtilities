@@ -7,9 +7,9 @@
 
 Tools for macOS on a Raspberry Pi 5: an app that shows how the board is doing, the commands that Raspberry Pi owners know, and the pins of the header for Swift, C and Python.
 
-**Most of it needs drivers, and not all of them are public yet.** Without them it builds, the tests run on any Mac with Apple silicon, and debug builds show a simulated board. On a Pi without a driver, the commands say that it is missing, and Pi Settings leaves out the pages that need it.
+**On a Pi, most of it needs drivers, which are projects of their own.** Without them it builds, the tests run on any Mac with Apple silicon, and debug builds show a simulated board. On a Pi without a driver, the commands say that it is missing, and Pi Settings leaves out the pages that need it.
 
-How macOS gets onto a Raspberry Pi 5 is not part of this project. Its kernel is at [pitayaOS/xnu](https://github.com/pitayaOS/xnu), and the drivers for the header and the fan are at [pitayaOS/RP1](https://github.com/pitayaOS/RP1). The loader and other drivers are not public yet.
+How macOS gets onto a Raspberry Pi 5 is not part of this project. The [kernel](https://github.com/pitayaOS/xnu), the [device trees](https://github.com/pitayaOS/DeviceTrees) and the drivers [in the table below](#what-works) are public. **The loader is not public yet**, and without it macOS does not start on a Pi.
 
 ## What is in it
 
@@ -30,12 +30,12 @@ Seen on a Raspberry Pi 5 with macOS 26.5:
 
 | | Driver |
 |---|---|
-| Temperature, throttling, clocks, voltages | BCM2712Mailbox |
-| Highest processor speed that is set | BCM2712Clocks |
-| Fan speed | RP1Fan |
-| Speed of PCI Express | BroadcomBCM2712PCIe |
-| Restart of the Wi-Fi chip, when 5 GHz is slow | InfineonCYW43455 |
-| GPIO, PWM, I2C and SPI, with a sensor on I2C and a microcontroller on SPI | RP1Header |
+| Temperature, throttling, clocks, voltages | [BroadcomBCM2712Mailbox](https://github.com/pitayaOS/BroadcomBCM2712/blob/main/Documents/BroadcomBCM2712Mailbox.md) |
+| Highest processor speed that is set | [BroadcomBCM2712Clocks](https://github.com/pitayaOS/BroadcomBCM2712/blob/main/Documents/BroadcomBCM2712Clocks.md) |
+| Fan speed | [RP1Fan](https://github.com/pitayaOS/RP1/blob/main/Documents/RP1Fan.md) |
+| Speed of PCI Express | [BroadcomBCM2712PCIe](https://github.com/pitayaOS/BroadcomBCM2712/blob/main/Documents/BroadcomBCM2712PCIe.md) |
+| Restart of the Wi-Fi chip, when 5 GHz is slow | [InfineonCYW43455](https://github.com/pitayaOS/InfineonCYW43455) |
+| GPIO, PWM, I2C and SPI, with a sensor on I2C and a microcontroller on SPI | [RP1Header](https://github.com/pitayaOS/RP1/blob/main/Documents/RP1Header.md) |
 
 Not tried on a Pi, or missing:
 
@@ -66,6 +66,8 @@ Tools/build.sh test     # all tests
 ```
 
 The builds are signed "ad hoc". They run on your Mac, and on the Pi if you copy them there with `scp`. To hand out builds, choose your team in Xcode.
+
+**Up to commit 5a857ac, Pi Settings did not start if it was built from here:** macOS refused to load the app's own libraries. If you built it before, please build it again.
 
 To try it without a Pi, run the scheme "Pi Settings" in Xcode: it shows a simulated board. `Tools/build.sh test` also makes debug builds of the commands, which can do the same:
 

@@ -71,15 +71,26 @@ struct BoardTests {
         #expect(Board(source: source).reading(.full).firmwareError == .notRaspberryPi)
     }
 
-    /// With a class that every Mac has in place of the driver.
-    @Test func findsADriverUnderItsOldOrNewName() {
-        #expect(SystemBoard.fanDriverNames == ["RP1Fan", "RaspberryPiRP1Fan"])
-        for names in [["NoSuchDriver", "IOPlatformExpertDevice"], ["IOPlatformExpertDevice", "NoSuchDriver"]] {
-            let service = SystemBoard.service(named: names)
-            #expect(service != IO_OBJECT_NULL)
-            IOObjectRelease(service)
-        }
-        #expect(SystemBoard.service(named: ["NoSuchDriver"]) == IO_OBJECT_NULL)
+    /// Drivers that were renamed, on a Pi with the new one, with the old one, with both, and with neither.
+    @Test(arguments: [
+        (SystemBoard.mailboxDriver, "BroadcomBCM2712Mailbox", "BCM2712Mailbox"), (SystemBoard.clocksDriver, "BroadcomBCM2712Clocks", "BCM2712Clocks"),
+        (SystemBoard.fanDriver, "RP1Fan", "RaspberryPiRP1Fan"),
+    ])
+    func findsADriverUnderItsNewOrOldName(driver: String, new: String, old: String) {
+        func found(_ registry: [String: io_service_t]) -> io_service_t { SystemBoard.service(of: driver) { registry[$0] ?? IO_OBJECT_NULL } }
+        #expect(found([new: 1]) == 1)
+        #expect(found([old: 2]) == 2)
+        #expect(found([new: 1, old: 2]) == 1)
+        #expect(found(["Another": 3]) == IO_OBJECT_NULL)
+    }
+
+    /// In the real registry, with a class that every Mac has. A driver that kept its name has no other one.
+    @Test func asksTheRegistry() {
+        let service = SystemBoard.service(of: "IOPlatformExpertDevice")
+        #expect(service != IO_OBJECT_NULL)
+        IOObjectRelease(service)
+        #expect(SystemBoard.service(of: "NoSuchDriver") == IO_OBJECT_NULL)
+        #expect(SystemBoard.formerNames.count == 3)
     }
 
     /// On a Raspberry Pi without our drivers, as this Mac would be under another name.

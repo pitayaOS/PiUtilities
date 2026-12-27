@@ -1,6 +1,6 @@
 # Coming from Linux
 
-For people who have a project for Raspberry Pi OS and want to run it with macOS on a Raspberry Pi 5. The pins need the driver RP1Header, from [pitayaOS/RP1](https://github.com/pitayaOS/RP1).
+For people who have a project for Raspberry Pi OS and want to run it with macOS on a Raspberry Pi 5. The pins need the driver [RP1Header](https://github.com/pitayaOS/RP1/blob/main/Documents/RP1Header.md).
 
 The tables use three marks:
 

@@ -10,17 +10,17 @@ import IOKit
 /// missing, but for the temperature, which the fan's driver measures at the same sensor.
 public struct SystemBoard: BoardSource {
     // The drivers that PiKit asks, by their classes in the I/O Registry
-    public static let mailboxDriver = "BCM2712Mailbox"
+    public static let mailboxDriver = "BroadcomBCM2712Mailbox"
     public static let fanDriver = "RP1Fan"
     public static let pcieDriver = "BroadcomBCM2712PCIe"
-    public static let statusLightDriver = "BCM2712StatusLight"
+    public static let statusLightDriver = "BroadcomBCM2712StatusLight"
     public static let wifiDriver = "InfineonCYW43455"
     /// Its class for the chip on SDIO. Apple's Wi-Fi core demands this name.
     static let wifiClass = "AppleBCMWLANBusInterfaceSDIO"
-    public static let clocksDriver = "BCM2712Clocks"
+    public static let clocksDriver = "BroadcomBCM2712Clocks"
     static let graphicsDriver = "BroadcomV3D71Accelerator"
-    /// The fan's driver was RaspberryPiRP1Fan before it was RP1Fan.
-    static let fanDriverNames = [fanDriver, "RaspberryPiRP1Fan"]
+    /// What these drivers were called before. `service(of:)` finds them under both names.
+    static let formerNames = [mailboxDriver: "BCM2712Mailbox", clocksDriver: "BCM2712Clocks", fanDriver: "RaspberryPiRP1Fan"]
 
     private let model: String
     private let mailbox: Mailbox
@@ -127,7 +127,7 @@ public struct SystemBoard: BoardSource {
         return ClockLimits(clocks: Self.published([ClockLimits.armKey, ClockLimits.wantedKey], by: Self.clocksDriver), graphics: Self.published([ClockLimits.graphicsKey], by: Self.graphicsDriver))
     }
 
-    /// No version of BCM2712Mailbox can be asked for the bootloader's settings, so only the simulated board has them.
+    /// No version of the mailbox's driver can be asked for the bootloader's settings, so only the simulated board has them.
     public func bootloader() throws(BoardError) -> BootloaderReading {
         try requireRaspberryPi()
         throw .unsupported(nil)
@@ -152,7 +152,7 @@ public struct SystemBoard: BoardSource {
 
     /// These properties of a driver, as far as it is there and has them.
     private static func published(_ keys: [String], by driver: String) -> [String: Any] {
-        let service = service(named: [driver])
+        let service = service(of: driver)
         guard service != IO_OBJECT_NULL else {
             return [:]
         }
@@ -166,7 +166,7 @@ public struct SystemBoard: BoardSource {
     }
 
     private static func publishedLinkProperties() throws(BoardError) -> [String: Any] {
-        let service = service(named: [pcieDriver])
+        let service = service(of: pcieDriver)
         guard service != IO_OBJECT_NULL else {
             throw .driverMissing(pcieDriver)
         }
@@ -176,7 +176,7 @@ public struct SystemBoard: BoardSource {
     }
 
     private static func publishedFanProperties() throws(BoardError) -> [String: Any] {
-        let service = service(named: fanDriverNames)
+        let service = service(of: fanDriver)
         guard service != IO_OBJECT_NULL else {
             throw .driverMissing(fanDriver)
         }
@@ -189,15 +189,17 @@ public struct SystemBoard: BoardSource {
         return values
     }
 
-    /// The first of these classes that there is, or IO_OBJECT_NULL. To be released.
-    static func service(named names: [String]) -> io_service_t {
-        for name in names {
-            let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(name))
-            if service != IO_OBJECT_NULL {
-                return service
-            }
+    /// The driver with this class, or else with the one it had before, or IO_OBJECT_NULL. To be released.
+    static func service(of driver: String, find: (String) -> io_service_t = registered) -> io_service_t {
+        let service = find(driver)
+        guard service == IO_OBJECT_NULL, let formerName = formerNames[driver] else {
+            return service
         }
-        return IO_OBJECT_NULL
+        return find(formerName)
+    }
+
+    private static func registered(_ className: String) -> io_service_t {
+        IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(className))
     }
 
     private func requireRaspberryPi() throws(BoardError) {

@@ -94,7 +94,7 @@ struct MailboxTests {
 
     @Test func numbersOfTheRequests() {
         #expect(Self.requests.map(\.number) == Array(0..<kMailboxRequests))
-        #expect(kMailboxService == SystemBoard.mailboxDriver)
+        #expect(kMailboxService == SystemBoard.mailboxDriver && kMailboxServiceBefore == SystemBoard.formerNames[SystemBoard.mailboxDriver])
     }
 
     @Test func answers() throws {
@@ -116,7 +116,7 @@ struct MailboxTests {
     }
 
     @Test(arguments: [
-        (kIOReturnTimeout, BoardError.timeout), (kIOReturnUnsupported, .unsupported(nil)), (kIOReturnBadArgument, .driverMissing("BCM2712Mailbox")),
+        (kIOReturnTimeout, BoardError.timeout), (kIOReturnUnsupported, .unsupported(nil)), (kIOReturnBadArgument, .driverMissing("BroadcomBCM2712Mailbox")),
         (kIOReturnNoSpace, .failed(kIOReturnNoSpace)),
     ])
     func errors(code: kern_return_t, error: BoardError) throws {
@@ -149,7 +149,7 @@ struct MailboxTests {
 
     /// Found, but just ending; and one that macOS does not let us open, as in the App Sandbox.
     @Test(arguments: [
-        (kIOReturnUnsupported, BoardError.driverMissing("BCM2712Mailbox")), (kIOReturnNotReady, .driverMissing("BCM2712Mailbox")),
+        (kIOReturnUnsupported, BoardError.driverMissing("BroadcomBCM2712Mailbox")), (kIOReturnNotReady, .driverMissing("BroadcomBCM2712Mailbox")),
         (kIOReturnNotPermitted, .failed(kIOReturnNotPermitted)),
     ])
     func noConnection(code: kern_return_t, error: BoardError) throws {

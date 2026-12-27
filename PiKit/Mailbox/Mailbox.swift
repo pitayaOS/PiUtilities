@@ -5,7 +5,7 @@ import IOKit
 internal import MailboxCalls
 import Synchronization
 
-/// Asks the firmware through the driver BCM2712Mailbox. `MailboxCalls.h` is the driver's contract, a copy of its file.
+/// Asks the firmware through the driver BroadcomBCM2712Mailbox. `MailboxCalls.h` is the driver's contract, a copy of its file.
 ///
 /// Every call may wait for some seconds. Any number of threads may ask at the same time.
 final class Mailbox: Sendable {
@@ -113,7 +113,7 @@ protocol MailboxDriver: Sendable {
 
 struct SystemMailboxDriver: MailboxDriver {
     func open(_ connection: inout io_connect_t) -> kern_return_t {
-        let service = SystemBoard.service(named: [kMailboxService])
+        let service = SystemBoard.service(of: SystemBoard.mailboxDriver)
         guard service != IO_OBJECT_NULL else {
             return kIOReturnNoDevice
         }

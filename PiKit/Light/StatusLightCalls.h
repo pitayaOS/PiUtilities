@@ -1,6 +1,6 @@
 //
 //  StatusLightCalls.h
-//  BCM2712StatusLight
+//  BroadcomBCM2712StatusLight
 //
 //  Copyright 2026 Alex Garcia
 //  SPDX-License-Identifier: Apache-2.0
@@ -28,7 +28,7 @@
 #ifndef StatusLightCalls_h
 #define StatusLightCalls_h
 
-#define kStatusLightService "BCM2712StatusLight"        // there only on a board whose light the driver knows: without it, the app shows no such switch
+#define kStatusLightService "BroadcomBCM2712StatusLight"        // there only on a board whose light the driver knows: without it, the app shows no such switch
 #define kStatusLightFollowsDisks "Follows Disks"        // the property, a boolean
 
 enum { kStatusLightVersion = 1 };       // of this contract. A number never gets another meaning; new ones come at the end

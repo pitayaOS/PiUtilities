@@ -115,7 +115,7 @@ protocol FanDriver: Sendable {
 
 struct SystemFanDriver: FanDriver {
     func open(_ connection: inout io_connect_t) -> kern_return_t {
-        let service = SystemBoard.service(named: SystemBoard.fanDriverNames)
+        let service = SystemBoard.service(of: SystemBoard.fanDriver)
         guard service != IO_OBJECT_NULL else {
             return kIOReturnNoDevice
         }

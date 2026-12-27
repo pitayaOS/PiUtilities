@@ -8,6 +8,8 @@
 #   Tools/build.sh test vcgencmd   one bundle: PiHeader, PiPins, pinctrl, i2cdetect, pigpiod, PiKit, vcgencmd, piconfig, PiSettings or python
 #   Tools/build.sh snapshots <folder>   pictures of Pi Settings in seven states of the board
 set -euo pipefail
+# macOS's own nm, grep and sed first: others of the same name, for example from Homebrew, may answer differently.
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 cd "$(dirname "$0")/.."
 common=(-project PiUtilities.xcodeproj -scheme "All Tools" -destination "platform=macOS,arch=arm64")
 # A folder for each configuration, so that a release build and the tests can run at the same time.
@@ -41,6 +43,17 @@ if [ "${1:-}" = snapshots ]; then
     exit "$failed"
 fi
 
+# With the hardened runtime macOS lets an app load only libraries that the same team has signed, or Apple. "Ad hoc" is no team, not even the same one twice.
+can_load_its_libraries() {
+    local team library
+    [[ "$(codesign -dv "$1" 2>&1)" =~ flags=[^\ ]*(runtime|library-validation) ]] || return 0
+    team="$(codesign -dv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+    [ -n "$team" ] && [ "$team" != "not set" ] || return 1
+    for library in "$1/Contents/Frameworks/"*; do
+        [ "$(codesign -dv "$library" 2>&1 | sed -n 's/^TeamIdentifier=//p')" = "$team" ] || return 1
+    done
+}
+
 if [ "${1:-}" != test ]; then
     data=build/ReleaseData
     quietly release -configuration Release build
@@ -56,8 +69,11 @@ if [ "${1:-}" != test ]; then
         expected=""; [ "$product" != "$widgets" ] || expected=com.apple.security.app-sandbox
         [ "$entitlements" = "$expected" ] || { echo "error: entitlements in $product: ${entitlements:-none}"; exit 1; }
         signature="$(codesign -dv "$product" 2>&1)"
+        # Signed "ad hoc", Pi Settings goes without it: see below.
+        [ "$product" = "$products/Pi Settings.app" ] && [[ "$signature" = *Signature=adhoc* ]] && continue
         [[ "$signature" =~ flags=[^\ ]*runtime ]] || { echo "error: no hardened runtime in $product"; exit 1; }
     done
+    can_load_its_libraries "$products/Pi Settings.app" || { echo "error: Pi Settings would not start: macOS doesn't let it load its own libraries"; exit 1; }
     # A picture that is missing in the app would be an empty place in the menu bar, and no error.
     pictures="$(xcrun assetutil --info "$products/Pi Settings.app/Contents/Resources/Assets.car")"
     for name in AppIcon MenuBarLogo; do grep -q "\"Name\" : \"$name\"" <<< "$pictures" || { echo "error: no picture $name in Pi Settings"; exit 1; }; done
@@ -94,6 +110,8 @@ if [ "${1:-}" != test ]; then
 fi
 
 quietly build-for-testing -configuration Debug build-for-testing
+# The tests don't start the app.
+can_load_its_libraries "build/DerivedData/Build/Products/Debug/Pi Settings.app" || { echo "error: the debug build of Pi Settings would not start: macOS doesn't let it load its own libraries"; exit 1; }
 pythons=()
 if [ -z "${2:-}" ] || [ "$2" = python ]; then
     # The oldest Python that the modules are for comes with Xcode, and Homebrew's is a new one. build/libraries has the libraries of others, if somebody has made it: see Python/tests/libraries.txt.

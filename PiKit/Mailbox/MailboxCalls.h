@@ -1,6 +1,6 @@
 //
 //  MailboxCalls.h
-//  BCM2712Mailbox
+//  BroadcomBCM2712Mailbox
 //
 //  Copyright 2026 Alex Garcia
 //  SPDX-License-Identifier: Apache-2.0
@@ -21,7 +21,8 @@
 
 #include <stdint.h>
 
-#define kMailboxService "BCM2712Mailbox"
+#define kMailboxService "BroadcomBCM2712Mailbox"
+#define kMailboxServiceBefore "BCM2712Mailbox"  // its name up to 1.0.0d2. If the first is not there, look for this one
 
 enum { kMailboxVersion = 1 };               // of this contract. A number never gets another meaning; new ones come at the end
 

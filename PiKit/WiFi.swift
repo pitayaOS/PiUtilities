@@ -108,7 +108,7 @@ struct SystemWiFiDriver: WiFiDriver {
     private static let keys = [WiFiLink.automaticKey, WiFiLink.countKey, WiFiLink.failuresKey, WiFiLink.mayBeSlowKey, WiFiLink.bandKey]
 
     func look() -> (id: String, properties: [String: Any])? {
-        let service = SystemBoard.service(named: [className])
+        let service = SystemBoard.service(of: className)
         guard service != IO_OBJECT_NULL else {
             return nil
         }
@@ -117,7 +117,7 @@ struct SystemWiFiDriver: WiFiDriver {
     }
 
     func set(_ key: String, to value: Bool) -> kern_return_t {
-        let service = SystemBoard.service(named: [className])
+        let service = SystemBoard.service(of: className)
         guard service != IO_OBJECT_NULL else {
             return kIOReturnNoDevice
         }

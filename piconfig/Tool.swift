@@ -82,9 +82,9 @@ struct Tool {
 
         Answers questions about this Raspberry Pi in the way of raspi-config, for scripts. It changes
         only two things: how macOS starts, and what the green light does. The first needs the script
-        /Library/PiUtilities/boot-mode, and the second the driver BCM2712StatusLight. Neither is part
-        of PiUtilities, and the driver does not exist yet. Without arguments piconfig shows a menu for
-        how macOS starts, if the script is there.
+        /Library/PiUtilities/boot-mode, and the second the driver BroadcomBCM2712StatusLight. Neither
+        is part of PiUtilities, and the driver does not exist yet. Without arguments piconfig shows a
+        menu for how macOS starts, if the script is there.
 
         get_...    prints the answer. Where it is a switch, 0 is on and 1 is off.
                    get_is_live is the other way round, as in raspi-config

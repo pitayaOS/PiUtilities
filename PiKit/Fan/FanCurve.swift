@@ -100,7 +100,7 @@ public struct FanControlState: Hashable, Sendable {
         self.init(holder: holder, own: own, lowest: lowest, set: FanCurve(look.set))
     }
 
-    /// Whether an app may let the fan be slower than the driver does by itself, at any temperature. Up to RP1Fan 1.6 it may not.
+    /// Whether an app may let the fan be slower than the driver does by itself, at any temperature. Older drivers do not allow it.
     public var allowsQuieter: Bool {
         (own.steps + lowest.steps).contains { lowest.level(at: $0.temperature) < own.level(at: $0.temperature) }
     }
