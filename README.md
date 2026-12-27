@@ -1,5 +1,10 @@
 # PiUtilities
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Documents/Images/PiSettings-dark.png">
+  <img src="Documents/Images/PiSettings-light.png" alt="Two windows of Pi Settings: the 40 pins of the header with who uses them, and the processor's temperature with the fan's curve">
+</picture>
+
 Tools for macOS on a Raspberry Pi 5: an app that shows how the board is doing, the commands that Raspberry Pi owners know, and the pins of the header for Swift, C and Python.
 
 **Most of it needs drivers that are not public yet.** Without them it builds, the tests run on any Mac with Apple silicon, and debug builds show a simulated board. On a Pi without a driver, the commands say that it is missing, and Pi Settings leaves out the pages that need it.
