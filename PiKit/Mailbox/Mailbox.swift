@@ -39,6 +39,17 @@ final class Mailbox: Sendable {
         return text
     }
 
+    /// The firmware's words, and whether they are all of them. A driver from before this gives `unsupported`.
+    func wholeAnswer(to request: FirmwareRequest) throws(BoardError) -> (text: String, isCut: Bool, isOpen: Bool) {
+        let answer = try call(UInt32(kMailboxReadWhole), [UInt64(request.number)], numbers: 3, bytes: Int(kMailboxTextLimit))
+        let text = String(decoding: answer.bytes, as: UTF8.self)
+        guard Int32(truncatingIfNeeded: answer.numbers[0]) == 0 else {
+            throw .unsupported(text)
+        }
+        // Other flags may come, so only 0 is whole and open.
+        return (text, answer.numbers[2] & UInt64(kMailboxPerhapsCut) != 0, answer.numbers[2] == 0)
+    }
+
     /// The revision code, and what the supply can give in milliamperes. 0 is "not known".
     func board() throws(BoardError) -> (revision: UInt32, supplyCurrent: Int) {
         let numbers = try call(UInt32(kMailboxBoard), [], numbers: 2, bytes: 0).numbers
@@ -171,6 +182,8 @@ extension FirmwareRequest {
         case .powerChannels: kMailboxPowerChip
         case .version: kMailboxFirmwareVersion
         case .usbMaxCurrent: kMailboxUsbMaxCurrent
+        case .bootloaderSettings: kMailboxBootloaderConfig
+        case .bootloaderVersion: kMailboxBootloaderVersion
         }
     }
 }

@@ -207,14 +207,14 @@
     },
     {
       "kind": "folder",
-      "path": "piconfig",
+      "path": "raspi-config-helper",
       "target-membership": [
-        "piconfig",
-        "piconfigTests"
+        "raspi-config-helper",
+        "raspi-config-helperTests"
       ],
       "membership-exceptions": [
         {
-          "target": "piconfigTests",
+          "target": "raspi-config-helperTests",
           "exclusions": [
             "main.swift"
           ]
@@ -223,9 +223,9 @@
     },
     {
       "kind": "folder",
-      "path": "piconfigTests",
+      "path": "raspi-config-helperTests",
       "target-membership": [
-        "piconfigTests"
+        "raspi-config-helperTests"
       ]
     },
     {
@@ -269,8 +269,8 @@
             "vcgencmdTests/frameworks",
             "PiSettingsTests/frameworks",
             "PiSettingsWidgets/frameworks",
-            "piconfig/frameworks",
-            "piconfigTests/frameworks"
+            "raspi-config-helper/frameworks",
+            "raspi-config-helperTests/frameworks"
           ]
         },
         {
@@ -322,7 +322,7 @@
           "index": false
         },
         {
-          "path": "<PRODUCTS>/piconfig",
+          "path": "<PRODUCTS>/raspi-config-helper",
           "id": "5250495554494C0001000012",
           "type": "compiled.mach-o.executable",
           "index": false
@@ -403,7 +403,7 @@
           "index": false
         },
         {
-          "path": "<PRODUCTS>/piconfigTests.xctest",
+          "path": "<PRODUCTS>/raspi-config-helperTests.xctest",
           "id": "5250495554494C0001000013",
           "type": "wrapper.cfbundle",
           "index": false
@@ -533,9 +533,9 @@
       }
     },
     {
-      "name": "piconfig",
+      "name": "raspi-config-helper",
       "id": "5250495554494C0000000012",
-      "product": "Products/piconfig",
+      "product": "Products/raspi-config-helper",
       "product-type": "tool",
       "dependencies": [
         "PiKit"
@@ -547,7 +547,7 @@
       "build-settings": {
         "ENTITLEMENTS_REQUIRED": "NO",
         "OTHER_CODE_SIGN_FLAGS": "--identifier $(PRODUCT_BUNDLE_IDENTIFIER)",
-        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.piconfig",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.raspi-config-helper",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SKIP_INSTALL": "NO"
       }
@@ -633,9 +633,9 @@
       }
     },
     {
-      "name": "piconfigTests",
+      "name": "raspi-config-helperTests",
       "id": "5250495554494C0000000013",
-      "product": "Products/piconfigTests.xctest",
+      "product": "Products/raspi-config-helperTests.xctest",
       "product-type": "bundle.unit-test",
       "dependencies": [
         "PiKit"
@@ -651,7 +651,7 @@
         "DEVELOPMENT_TEAM": "",
         "ENABLE_HARDENED_RUNTIME": "NO",
         "GENERATE_INFOPLIST_FILE": "YES",
-        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.piconfigTests",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.raspi-config-helperTests",
         "PRODUCT_NAME": "$(TARGET_NAME)"
       }
     },

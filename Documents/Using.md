@@ -6,7 +6,7 @@ On a Pi, most of it needs drivers, which are projects of their own. Without a dr
 
 | | Driver |
 |---|---|
-| Temperature, throttling, clocks, voltages | [BroadcomBCM2712Mailbox](https://github.com/pitayaOS/BroadcomBCM2712/blob/main/Documents/BroadcomBCM2712Mailbox.md) |
+| Temperature, throttling, clocks, voltages, and the bootloader's settings | [BroadcomBCM2712Mailbox](https://github.com/pitayaOS/BroadcomBCM2712/blob/main/Documents/BroadcomBCM2712Mailbox.md) |
 | Highest processor speed that is set | [BroadcomBCM2712Clocks](https://github.com/pitayaOS/BroadcomBCM2712/blob/main/Documents/BroadcomBCM2712Clocks.md) |
 | Fan speed | [RP1Fan](https://github.com/pitayaOS/RP1/blob/main/Documents/RP1Fan.md) |
 | Speed of PCI Express | [BroadcomBCM2712PCIe](https://github.com/pitayaOS/BroadcomBCM2712/blob/main/Documents/BroadcomBCM2712PCIe.md) |
@@ -15,10 +15,24 @@ On a Pi, most of it needs drivers, which are projects of their own. Without a dr
 
 ## Limits
 
-- Nothing here changes the bootloader's settings, `config.txt` or the processor's speed.
+- Nothing here changes the processor's speed.
+- Changing the bootloader's settings and `config.txt` has worked on a Raspberry Pi 5. Installing another version of the bootloader has not been tried on one yet.
+- The bootloader is changed only if all of its settings can be read, which needs a new BroadcomBCM2712Mailbox, and only on a Pi that starts from the drive with macOS, with no second drive of the same kind.
+- **If the power fails while the bootloader updates itself after a restart, the Pi may not start any more.** That is so on Raspberry Pi OS too, without its A/B updates. A card made with Raspberry Pi Imager restores it.
 - macOS cannot keep exact times for a program. pigpio's waves are refused with an error; lgpio's waves run, but their times are only rough.
 - Cameras, displays on the display connectors and sound over I2S are not supported.
-- The green light does not flash with the disks, and the bootloader's settings are not shown.
+- The green light does not flash with the disks.
+
+## The commands on a Pi
+
+`build/install` has them as they belong there, in `/usr/local`. This copies them, with the right owner:
+
+```sh
+tar -C build/install/usr/local -cf - bin libexec share | ssh you@your-pi.local 'cat > commands.tar'
+ssh -t you@your-pi.local 'sudo mkdir -p /usr/local && sudo tar -C /usr/local -xf commands.tar --uid 0 --gid 0 && rm commands.tar'
+```
+
+The Terminal finds them by itself. In a command that `ssh` gives to the Pi, write the whole path, such as `ssh you@your-pi.local /usr/local/bin/vcgencmd measure_temp`.
 
 ## Without a Pi
 
@@ -30,7 +44,7 @@ To try it without a Pi, run the scheme "Pi Settings" in Xcode: it shows a simula
 PINCTRL_SIMULATE=1 build/DerivedData/Build/Products/Debug/pinctrl
 ```
 
-`VCGENCMD_SIMULATE`, `I2CDETECT_SIMULATE`, `PICONFIG_SIMULATE` and `PIGPIOD_SIMULATE` work in the same way.
+`VCGENCMD_SIMULATE`, `I2CDETECT_SIMULATE`, `RASPI_CONFIG_SIMULATE` and `PIGPIOD_SIMULATE` work in the same way.
 
 Pi Settings also gives macOS a picture of the board, for About This Mac. `Tools/remove_pi_settings.sh` deletes the app and takes the picture back.
 

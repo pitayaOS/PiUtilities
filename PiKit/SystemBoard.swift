@@ -145,10 +145,13 @@ public struct SystemBoard: BoardSource {
         return ClockLimits(clocks: Self.published([ClockLimits.armKey, ClockLimits.wantedKey], by: Self.clocksDriver), graphics: Self.published([ClockLimits.graphicsKey], by: Self.graphicsDriver))
     }
 
-    /// No version of the mailbox's driver can be asked for the bootloader's settings, so only the simulated board has them.
+    /// The mailbox's driver has these questions from 1.0.0d4 on.
     public func bootloader() throws(BoardError) -> BootloaderReading {
         try requireRaspberryPi()
-        throw .unsupported(nil)
+        let settings = try mailbox.wholeAnswer(to: .bootloaderSettings)
+        // Without the version the settings are still worth showing.
+        let version = try? mailbox.wholeAnswer(to: .bootloaderVersion)
+        return BootloaderReading(config: settings.text, isCut: settings.isCut, isOpen: settings.isOpen, version: version?.text)
     }
 
     public func startRecord() -> StartRecord {
@@ -157,7 +160,7 @@ public struct SystemBoard: BoardSource {
     }
 
     /// The properties of a node, or nothing if there is none.
-    private static func deviceTree(_ path: String) -> [String: Any] {
+    static func deviceTree(_ path: String) -> [String: Any] {
         let entry = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:\(path)")
         guard entry != IO_OBJECT_NULL else {
             return [:]

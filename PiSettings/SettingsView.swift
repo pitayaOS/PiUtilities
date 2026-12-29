@@ -13,6 +13,7 @@ struct SettingsView: View {
     var light: SwitchController
     var wifi: WiFiController
     var bootMode: BootModeController
+    var bootloader: BootloaderController
     var speed: SpeedController
     var pins: PinMonitor
     var icon: MenuBarIcon
@@ -33,7 +34,7 @@ struct SettingsView: View {
                 case .cooling: CoolingPane(monitor: monitor, fan: fan, openGeneral: { navigation.show(.general) })
                 case .speed: SpeedPane(monitor: monitor, speed: speed, open: navigation.show)
                 case .wifi: WiFiPane(wifi: wifi, notifier: notifier, opensAtLogin: SMAppService.mainApp.status == .enabled, openGeneral: { navigation.show(.general) })
-                case .startup: StartupPane(monitor: monitor, bootMode: bootMode)
+                case .startup: StartupPane(monitor: monitor, bootMode: bootMode, editor: bootloader)
                 case .pins: PinsPane(monitor: pins)
                 case .general: GeneralPane(icon: icon, light: light)
                 case .notifications: NotificationsPane(shown: monitor.shown, preferences: preferences, notifier: notifier)

@@ -502,7 +502,7 @@ struct WindowTests {
         defer { withExtendedLifetime(store) {} }
         let monitor = BoardMonitor(board: Board(source: SimulatedBoard()), preferences: preferences) { _, _ in }
         let navigation = Navigation()
-        let window = SettingsWindow(monitor: monitor, fan: FanController(board: Board(source: SimulatedBoard()), defaults: TestDefaults().values), light: SwitchController(.statusLight, board: Board(source: SimulatedBoard()), defaults: TestDefaults().values), wifi: WiFiController(board: Board(source: SimulatedBoard()), defaults: TestDefaults().values), bootMode: BootModeController(source: SimulatedBootMode()), speed: SpeedController(), pins: PinMonitor(), icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: Notifier(choose: { _ in }), navigation: navigation)
+        let window = SettingsWindow(monitor: monitor, fan: FanController(board: Board(source: SimulatedBoard()), defaults: TestDefaults().values), light: SwitchController(.statusLight, board: Board(source: SimulatedBoard()), defaults: TestDefaults().values), wifi: WiFiController(board: Board(source: SimulatedBoard()), defaults: TestDefaults().values), bootMode: BootModeController(source: SimulatedBootMode()), bootloader: BootloaderController(editor: SimulatedBootloaderEditor(), defaults: TestDefaults().values), speed: SpeedController(), pins: PinMonitor(), icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: Notifier(choose: { _ in }), navigation: navigation)
         #expect(window.title == "Overview")
         for pane in [Pane.cooling, .general] {      // twice, as the observation has to be set up again each time
             navigation.show(pane)

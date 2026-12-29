@@ -75,53 +75,17 @@ struct Tool {
     ]
 
     static let usage = """
-        Usage: piconfig nonint <question>
-               piconfig batch <question> ...
-               sudo piconfig nonint do_boot_behaviour B1|B2|B3|B4
-               sudo piconfig nonint do_leds 0|1
+        This is the helper of raspi-config, and is not started by hand. See: sudo raspi-config
 
-        Answers questions about this Raspberry Pi in the way of raspi-config, for scripts. It changes
-        only two things: how macOS starts, and what the green light does. The first needs the script
-        /Library/PiUtilities/boot-mode, and the second the driver BroadcomBCM2712StatusLight. Neither
-        is part of PiUtilities, and the driver does not exist yet. Without arguments piconfig shows a
-        menu for how macOS starts, if the script is there.
-
-        get_...    prints the answer. Where it is a switch, 0 is on and 1 is off.
-                   get_is_live is the other way round, as in raspi-config
-        is_...     prints nothing: the exit status is 0 for yes and 1 for no
-        batch      prints one line for each question, with its name before the answer
-
-        get_pci tells whether the connector runs at generation 3 now, and get_spi whether any
-        SPI bus of the header is free. If macOS keeps its settings in a flash chip on the header's
-        SPI0, only bus 1 can be.
-
-        do_boot_behaviour holds from the next start on. B1 is the text console, and B2 the same with
-        the account that types this logged in without its password, for whoever is at the screen, the
-        keyboard or the serial port. B3 is the desktop, and B4 the desktop with somebody logged in,
-        which has its switch in System Settings, Users & Groups.
-        do_boot_target is the same with B1 for the text console and B2 for the desktop. If the text
-        console is set already, B1 leaves an automatic login there as it is.
-
-        do_leds 0 lets the green light flash when a disk is busy, and 1 lets it do what it did before.
-        It holds until macOS restarts. Pi Settings takes it over when it is open, and sets it again
-        when it opens at login.
-
-        Exit status:
-           0    answered, or done
-           1    the "no" of is_..., or do_... has failed; the reason is printed as an error
-          64    wrong arguments
-          69    there is no answer on this Mac, or not all could be done; the reason is printed as an error
-          77    it needs sudo
-         127    there is no such question
-
-        Questions:
-
-        """ + questions.map { "  \($0)\n" }.joined()
+        """
 
     func run(_ arguments: [String]) -> ToolResult {
         switch arguments.first {
         case nil, "help", "--help", "-h":
             return ToolResult(output: Self.usage)
+        case "model":
+            guard let identity = try? board.identity() else { return ToolResult(status: 1) }
+            return ToolResult(output: identity.name + "\n")
         case "nonint" where arguments.count > 1 && Self.choices[arguments[1]] != nil:
             return choose(arguments[1], arguments.dropFirst(2).first ?? "")
         case "nonint" where arguments.count > 1 && arguments[1] == Self.lightChoice:
@@ -140,9 +104,9 @@ struct Tool {
             }
             return all
         case "nonint", "batch":
-            return ToolResult(error: "piconfig: which question? See piconfig --help\n", status: Self.wrongUsage)
+            return ToolResult(error: "raspi-config: which question?\n", status: Self.wrongUsage)
         case let word?:
-            return ToolResult(error: "piconfig: '\(word)' is not known. See piconfig --help\n", status: Self.wrongUsage)
+            return ToolResult(error: "raspi-config: '\(word)' is not known\n", status: Self.wrongUsage)
         }
     }
 
@@ -223,26 +187,26 @@ struct Tool {
     /// Who may do it the driver decides: root, and the user at the screen.
     private func chooseLight(_ word: String) -> ToolResult {
         guard let followsDisks = ["0": true, "1": false][word] else {
-            return ToolResult(error: "piconfig: do_leds needs 0, to flash when a disk is busy, or 1\n", status: Self.wrongUsage)
+            return ToolResult(error: "raspi-config: do_leds needs 0, to flash when a disk is busy, or 1\n", status: Self.wrongUsage)
         }
         do {
             try board.setStatusLight(followsDisks: followsDisks)
             return ToolResult()
         } catch .notPermitted {
-            return ToolResult(error: "piconfig: it needs sudo: sudo piconfig nonint do_leds \(word)\n", status: Self.needsRoot)
+            return ToolResult(error: "raspi-config: it needs sudo: sudo raspi-config nonint do_leds \(word)\n", status: Self.needsRoot)
         } catch .failed(let code) {
-            return ToolResult(error: "piconfig: \(Self.explanation(of: .failed(code)))\n", status: 1)
+            return ToolResult(error: "raspi-config: \(Self.explanation(of: .failed(code)))\n", status: 1)
         } catch {
-            return ToolResult(error: "piconfig: do_leds is not here: \(Self.explanation(of: error))\n", status: Self.notHere)
+            return ToolResult(error: "raspi-config: do_leds is not here: \(Self.explanation(of: error))\n", status: Self.notHere)
         }
     }
 
     private func choose(_ name: String, _ word: String) -> ToolResult {
         func ends(_ status: Int32, _ lines: [String]) -> ToolResult {
-            ToolResult(error: lines.map { "piconfig: \($0)\n" }.joined(), status: status)
+            ToolResult(error: lines.map { "raspi-config: \($0)\n" }.joined(), status: status)
         }
         guard let choice = Self.choices[name]?[String(word.prefix(2))] else {
-            return ends(Self.wrongUsage, ["\(name) needs one of \(Self.choices[name]!.keys.sorted().joined(separator: ", "))"])
+            return ends(1, ["\(name) needs one of \(Self.choices[name]!.keys.sorted().joined(separator: ", "))"])
         }
         let status = bootMode.status()
         var notes: [String] = []
@@ -258,7 +222,7 @@ struct Tool {
                 return ends(Self.notHere, Self.text(obstacle, status.next))
             }
             guard isSet || isRoot else {
-                return ends(Self.needsRoot, ["it needs sudo: sudo piconfig nonint \(name) \(word)"])
+                return ends(Self.needsRoot, ["it needs sudo: sudo raspi-config nonint \(name) \(word)"])
             }
             if choice.mode == .console {
                 let concerns = bootMode.concerns(for: user, triesPassword: !isSet)
@@ -290,8 +254,8 @@ struct Tool {
         case .text(let text): ToolResult(output: text + "\n")
         case .isOn(let isOn): ToolResult(output: isOn ? "0\n" : "1\n")
         case .isTrue(let isTrue): ToolResult(status: isTrue ? 0 : 1)
-        case .notHere(let why): ToolResult(error: "piconfig: \(question) is not here: \(why)\n", status: Self.notHere)
-        case nil: ToolResult(error: "piconfig: there is no question '\(question)'\n", status: Self.unknown)
+        case .notHere(let why): ToolResult(error: "raspi-config: \(question) is not here: \(why)\n", status: Self.notHere)
+        case nil: ToolResult(error: "raspi-config: there is no question '\(question)'\n", status: Self.unknown)
         }
     }
 
@@ -403,7 +367,7 @@ struct Tool {
         }
     }
 
-    private static func explanation(of error: BoardError) -> String {
+    static func explanation(of error: BoardError) -> String {
         switch error {
         case .notRaspberryPi: "this Mac is not a Raspberry Pi"
         // This one leaves again if nobody answers at the connector.

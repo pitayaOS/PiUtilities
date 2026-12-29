@@ -23,6 +23,9 @@ public enum FirmwareRequest: Hashable, Sendable {
     case powerChannels
     case version
     case usbMaxCurrent
+    /// What the bootloader had at the last start. The driver hides what it does not know to be harmless: see `BoardSource.bootloader()`.
+    case bootloaderSettings
+    case bootloaderVersion
 
     /// The firmware's own name for the request, as vcgencmd takes it.
     public var command: String {
@@ -34,6 +37,8 @@ public enum FirmwareRequest: Hashable, Sendable {
         case .powerChannels: "pmic_read_adc"
         case .version: "version"
         case .usbMaxCurrent: "get_config usb_max_current_enable"
+        case .bootloaderSettings: "bootloader_config"
+        case .bootloaderVersion: "bootloader_version"
         }
     }
 }

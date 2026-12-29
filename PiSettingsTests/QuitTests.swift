@@ -88,6 +88,8 @@ import Testing
         #expect(type == "io.xcr.PiSettings." + name && ModelPicture.type(for: "RaspberryPi5,9", in: types) == nil)
         let own = try #require(types.first { $0["UTTypeIdentifier"] as? String == type })
         #expect((own["UTTypeIcons"] as? [String: Any])?["UTTypeIconFile"] as? String == file && own["UTTypeConformsTo"] as? [String] == ["com.apple.mac"])
+        // It names the board. macOS can take the word for the name of a new Mac: "Anna's Raspberry Pi".
+        #expect(own["UTTypeDescription"] as? String == "Raspberry Pi")
         // A new picture: a new line here, never a changed one.
         let pictures = ["single-board-computer-2": "0c3e9264", "single-board-computer-3": "e71a36da", "compute-module-1": "481e0ce5",
                         "keyboard-computer-1": "26b585ec", "keyboard-computer-lit-1": "572a1404"]

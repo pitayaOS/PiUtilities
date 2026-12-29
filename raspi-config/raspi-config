@@ -1,0 +1,1623 @@
+#!/bin/sh
+# Part of raspi-config https://github.com/RPi-Distro/raspi-config
+#
+# See LICENSE file for copyright and license details
+#
+# This is Raspberry Pi's script (commit 22cea75), changed for macOS by PiUtilities. The menus, the words and their
+# arguments are the same. What a function does to Linux it does here to macOS. PORTING.md says what differs.
+# shellcheck disable=SC2120
+
+INTERACTIVE="${INTERACTIVE:-True}"
+ASK_TO_REBOOT=0
+MUST_NOT_RESTART=""
+
+# It runs as root: only commands of macOS and those that came with this one.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
+umask 022
+EEPROM_CONFIG=/usr/local/bin/rpi-eeprom-config
+EEPROM_UPDATE=/usr/local/bin/rpi-eeprom-update
+HELPER=/usr/local/libexec/PiUtilities/raspi-config-helper
+
+if [ ! -x "$HELPER" ]; then
+  echo "raspi-config: $HELPER is missing. Please install PiUtilities again" >&2
+  exit 1
+fi
+
+USER=${SUDO_USER:-$(id -un)}
+if [ -z "$USER" ] || [ "$USER" = "root" ]; then
+  # Who is logged in at the screen
+  USER=$(stat -f %Su /dev/console)
+fi
+
+whiptail() { "$HELPER" whiptail "$@"; }
+
+# What the drivers and macOS know: the helper has the answers under the same names.
+ask() { "$HELPER" nonint "$@"; }
+
+# Settings that belong to a person and not to the Mac
+as_user() {
+  if [ "$(id -u)" -eq 0 ]; then
+    launchctl asuser "$(id -u "$USER")" sudo -H -u "$USER" "$@"
+  else
+    "$@"
+  fi
+}
+
+# A menu of what the helper lists, line by line: the word, a tab, and what it means. Prints the word.
+choose() {
+  LIST="$(as_user "$HELPER" "$2")" || return 1
+  oIFS="$IFS"
+  set -f
+  IFS="$(printf '\t\n_')"
+  IFS="${IFS%_}"
+  # shellcheck disable=SC2086
+  set -- "$1" $LIST
+  IFS="$oIFS"
+  set +f
+  TITLE="$1"
+  shift
+  whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "$TITLE" "$WT_HEIGHT" "$WT_WIDTH" "$WT_MENU_HEIGHT" "$@" 3>&1 1>&2 2>&3
+}
+
+# For what macOS or this Mac does not have. A script gets the reason as an error and a status that is not 0.
+not_here() {
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --msgbox "$1" 20 60 1
+  else
+    echo "raspi-config: $1" >&2
+    return 69
+  fi
+}
+
+is_pi() { ask is_pi; }
+
+is_64bit() { return 0; }
+
+is_pione() { return 1; }
+
+is_pitwo() { return 1; }
+
+is_pizero() { return 1; }
+
+is_cmfour() { return 1; }
+
+is_cmfive() { ask is_cmfive; }
+
+is_pi500() { ask is_pi500; }
+
+is_pihundred() { ask is_pihundred; }
+
+# ...while tests for Pi 3, 4 and 5 just test processor type, so will also find CM3, CM4, Zero 2, 500, etc.
+
+is_pithree() { return 1; }
+
+is_pifour() { return 1; }
+
+is_pifive() { ask is_pifive; }
+
+get_pi_type() {
+  if is_pione; then
+    echo 1
+  elif is_pitwo; then
+    echo 2
+  elif is_pithree; then
+    echo 3
+  elif is_pifour; then
+    echo 4
+  elif is_pifive; then
+    echo 5
+  elif is_pizero; then
+    echo 0
+  else
+    echo -1
+  fi
+}
+
+gpu_has_mmu() { ask gpu_has_mmu; }
+
+is_live() { return 1; }
+
+get_is_live() {
+  if is_live; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
+is_ssh() {
+  PARENT=$$
+  while [ -n "$PARENT" ] && [ "$PARENT" -gt 1 ]; do
+    case "$(ps -o comm= -p "$PARENT")" in
+      *sshd*) return 0 ;;
+    esac
+    PARENT="$(ps -o ppid= -p "$PARENT" | tr -d ' ')"
+  done
+  return 1
+}
+
+# Nothing of these is on macOS.
+is_kms() { return 1; }
+
+is_pulseaudio() { return 1; }
+
+is_labwc() { return 1; }
+
+is_wayland() { return 1; }
+
+has_analog() { return 1; }
+
+has_composite_video() { return 1; }
+
+has_nvme() {
+  if is_pifive || is_cmfour; then
+    return 0
+  else
+    return 1
+  fi
+}
+
+is_installed() { return 1; }
+
+get_installed() {
+  if is_installed $1; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
+deb_ver() { sw_vers -productVersion; }
+
+get_package_version() { return 1; }
+
+can_configure() { is_pi; }
+
+calc_wt_size() {
+  # NOTE: it's tempting to redirect stderr to /dev/null, so supress error
+  # output from tput. However in this case, tput detects neither stdout or
+  # stderr is a tty and so only gives default 80, 24 values
+  WT_HEIGHT=18
+  WT_WIDTH=$(tput cols)
+
+  if [ -z "$WT_WIDTH" ] || [ "$WT_WIDTH" -lt 60 ]; then
+    WT_WIDTH=80
+  fi
+  if [ "$WT_WIDTH" -gt 178 ]; then
+    WT_WIDTH=120
+  fi
+  WT_MENU_HEIGHT=$((WT_HEIGHT - 7))
+}
+
+do_about() {
+  whiptail --msgbox "\
+This tool provides a straightforward way of doing initial
+configuration of the Raspberry Pi. Although it can be run
+at any time, some of the options may have difficulties if
+you have heavily customised your installation.
+
+This is Raspberry Pi's raspi-config, changed for macOS by
+PiUtilities. It does not come from Raspberry Pi.\
+" 20 70 1
+  return 0
+}
+
+root_container() { diskutil info / | sed -n 's/^ *Part of Whole: *//p'; }
+
+get_can_expand() {
+  # 0 if there is free space right behind the container of macOS, of more than 100 MB
+  LIMITS="$(diskutil apfs resizeContainer "$(root_container)" limits -plist 2> /dev/null)"
+  NOW="$(printf %s "$LIMITS" | plutil -extract CurrentSize raw -o - - 2> /dev/null)"
+  MOST="$(printf %s "$LIMITS" | plutil -extract MaximumSize raw -o - - 2> /dev/null)"
+  if [ "$((${MOST:-0} - ${NOW:-0}))" -gt 100000000 ]; then echo 0; else echo 1; fi
+}
+
+do_expand_rootfs() {
+  # Zero is "as large as it can be". macOS does it at once, so there is nothing to restart for.
+  if diskutil apfs resizeContainer "$(root_container)" 0; then
+    if [ "$INTERACTIVE" = True ]; then
+      whiptail --msgbox "The container of macOS has all the space behind it now" 20 60 2
+    fi
+  else
+    return 1
+  fi
+}
+
+# Most of what Linux has in config.txt is for Linux alone.
+set_config_var() { not_here "On macOS only do_usb_current changes config.txt"; }
+clear_config_var() { set_config_var; }
+get_config_var() { not_here "This command does not show what is in config.txt"; }
+
+# The file that the firmware reads, on the partition that this Pi started from. Only lines that count here on macOS too are changed.
+die() {
+  not_here "$1"
+  # A status of its own, as this runs in a subshell
+  case "$1" in "DO NOT RESTART"*) exit 70 ;; esac
+  exit 69
+}
+config_txt() (
+  . "${HELPER%/*}/start-partition.sh"
+  trap releaseBootFS EXIT
+  findBootFS
+  changeConfigTxt "$1" "$2"
+)
+
+
+get_overscan() { echo 1; }
+
+do_overscan() { do_overscan_kms; }
+
+get_overscan_kms() { echo 1; }
+
+do_overscan_kms() { not_here "macOS has the setting for overscan, for displays that need it, in System Settings, Displays"; }
+
+get_blanking() {
+  if [ "$(pmset -g | sed -n 's/^ *displaysleep *\([0-9]*\).*/\1/p')" = 0 ]; then echo 1; else echo 0; fi
+}
+
+do_blanking() {
+  DEFAULT=--defaultno
+  if [ "$(get_blanking)" -eq 0 ]; then
+    DEFAULT=
+  fi
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --yesno "Would you like to enable screen blanking?" $DEFAULT 20 60 2
+    RET=$?
+  else
+    RET=$1
+  fi
+  if [ "$RET" -eq 0 ] ; then
+    # Ten minutes, as on Raspberry Pi OS. Somebody's own time stays.
+    [ "$(get_blanking)" -eq 0 ] || pmset -a displaysleep 10 || return 1
+    STATUS=enabled
+  elif [ "$RET" -eq 1 ]; then
+    pmset -a displaysleep 0 || return 1
+    STATUS=disabled
+  else
+    return "$RET"
+  fi
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --msgbox "Screen blanking is $STATUS" 20 60 1
+  fi
+}
+
+do_change_pass() {
+  whiptail --msgbox "You will now be asked to enter a new password for the $USER user" 20 60 1
+  # As the user, so that macOS asks for the old one and changes the password of the login keychain as well.
+  as_user passwd &&
+  whiptail --msgbox "Password changed successfully" 20 60 1
+}
+
+do_configure_keyboard() {
+  if [ "$INTERACTIVE" = True ]; then
+    KEYMAP=$(choose "Select the keyboard layout" keyboards) || return 0
+  else
+    KEYMAP="$1"
+  fi
+  as_user "$HELPER" set-keyboard "$KEYMAP"
+}
+
+do_change_keyboard_rc_gui() {
+  # model, layout, variant and options: macOS has only the layout
+  as_user "$HELPER" set-keyboard "$2"
+}
+
+do_change_locale() {
+  if [ "$INTERACTIVE" = True ]; then
+    LOCALE=$(choose "Select the language and region" locales) || return 0
+  else
+    LOCALE="$1"
+  fi
+  as_user "$HELPER" set-locale "$LOCALE" && ASK_TO_REBOOT=1
+}
+
+do_change_locale_rc_gui() { do_change_locale "$1"; }
+
+# macOS's own link, or nothing. Now and then systemsetup leaves the Mac without it, and the time is UTC then.
+timezone() { LINK="$(readlink /etc/localtime)" && echo "${LINK##*/zoneinfo/}"; }
+set_timezone() {
+  for try in 1 2 3; do
+    # It prints an error of its own even when it has worked, so macOS is asked, for two seconds and until it says the same twice.
+    systemsetup -settimezone "$1" > /dev/null 2>&1
+    SAME=0
+    for look in 1 2 3 4 5 6 7 8 9 10; do
+      if [ "$(timezone)" = "$1" ]; then SAME=$((SAME + 1)); else SAME=0; fi
+      [ $SAME -lt 2 ] || return 0
+      sleep 0.2
+    done
+  done
+  return 1
+}
+do_change_timezone() {
+  if [ "$INTERACTIVE" = True ]; then
+    TIMEZONE=$(choose "Select the time zone" timezones) || return 0
+  else
+    TIMEZONE="$1"
+  fi
+  if [ -z "$TIMEZONE" ] || [ ! -f "/usr/share/zoneinfo/$TIMEZONE" ]; then
+    return 1;
+  fi
+  OLD_TIMEZONE="$(timezone)"
+  set_timezone "$TIMEZONE" && return 0
+  # Never without any: the old one again, and by hand if macOS doesn't do it.
+  if [ -n "$OLD_TIMEZONE" ] && [ "$(timezone)" != "$OLD_TIMEZONE" ] && ! set_timezone "$OLD_TIMEZONE"; then
+    ln -sf "/var/db/timezone/zoneinfo/$OLD_TIMEZONE" /etc/localtime
+  fi
+  echo "raspi-config: macOS did not take the time zone $TIMEZONE. It is $(timezone || echo "not set")" >&2
+  return 1
+}
+
+do_change_timezone_rc_gui() { do_change_timezone "$1"; }
+
+get_wifi_country() {
+  CODE=${1:-0}
+  REGDOMAIN="$("$HELPER" get-wifi-country)"
+  if [ -z "$REGDOMAIN" ]; then
+    return 1
+  fi
+  if [ "$CODE" = 0 ]; then
+    echo "$REGDOMAIN"
+  fi
+  return 0
+}
+
+do_wifi_country() { not_here "macOS takes the country for Wi-Fi from the networks around by itself"; }
+
+get_hostname() { ask get_hostname; }
+
+do_hostname() {
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --msgbox "\
+Please note: RFCs mandate that a hostname's labels \
+may contain only the ASCII letters 'a' through 'z' (case-insensitive),
+the digits '0' through '9', and the hyphen.
+Hostname labels cannot begin or end with a hyphen.
+No other symbols, punctuation characters, or blank spaces are permitted.\
+" 20 70 1
+  fi
+  CURRENT_HOSTNAME=$(get_hostname)
+  if [ "$INTERACTIVE" = True ]; then
+    NEW_HOSTNAME=$(whiptail --inputbox "Please enter a hostname" 20 60 "$CURRENT_HOSTNAME" 3>&1 1>&2 2>&3)
+    RET=$?
+  else
+    NEW_HOSTNAME="$1"
+    RET=0
+  fi
+  if [ $RET -eq 0 ]; then
+    case "$NEW_HOSTNAME" in
+      "" | -* | *- | *[!A-Za-z0-9-]*) return 1 ;;
+    esac
+    [ ${#NEW_HOSTNAME} -le 63 ] || return 1
+    scutil --set LocalHostName "$NEW_HOSTNAME" &&
+    scutil --set ComputerName "$NEW_HOSTNAME" &&
+    scutil --set HostName "$NEW_HOSTNAME" || return 1
+    # Unlike on Linux it holds at once.
+  fi
+}
+
+do_overclock() { not_here "This Pi cannot be overclocked"; }
+
+set_overclock() { do_overclock; }
+
+clear_overclock() { do_overclock; }
+
+get_ssh() { ask get_ssh; }
+
+# One of macOS's own services, by its name and its file. Whether it worked, macOS says and not the command.
+service() {
+  if [ "$1" = enable ]; then
+    launchctl enable "system/$2" &&
+    { launchctl print "system/$2" > /dev/null 2>&1 || launchctl bootstrap system "$3"; } &&
+    launchctl print "system/$2" > /dev/null 2>&1
+  else
+    launchctl disable "system/$2" &&
+    { ! launchctl print "system/$2" > /dev/null 2>&1 || launchctl bootout "system/$2"; }
+  fi
+}
+
+do_ssh() {
+  DEFAULT=--defaultno
+  if [ "$(get_ssh)" -eq 0 ]; then
+    DEFAULT=
+  fi
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --yesno \
+      "Would you like the SSH server to be enabled?\n\nCaution: Default and weak passwords are a security risk when SSH is enabled!" \
+      $DEFAULT 20 60 2
+    RET=$?
+  else
+    RET=$1
+  fi
+  if [ "$RET" -eq 0 ]; then
+    service enable com.openssh.sshd /System/Library/LaunchDaemons/ssh.plist || return 1
+    STATUS=enabled
+  elif [ "$RET" -eq 1 ]; then
+    service disable com.openssh.sshd || return 1
+    STATUS=disabled
+  else
+    return "$RET"
+  fi
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --msgbox "The SSH server is $STATUS" 20 60 1
+  fi
+}
+
+get_vnc() { ask get_vnc; }
+
+do_vnc() {
+  DEFAULT=--defaultno
+  if [ "$(get_vnc)" -eq 0 ]; then
+    DEFAULT=
+  fi
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --yesno "Would you like the VNC Server to be enabled?" $DEFAULT 20 60 2
+    RET=$?
+  else
+    RET=$1
+  fi
+  if [ "$RET" -eq 0 ]; then
+    service enable com.apple.screensharing /System/Library/LaunchDaemons/com.apple.screensharing.plist || return 1
+    STATUS="enabled.\n\nIf others can only watch and not control this Mac: macOS wants a person to allow that, in System Settings, General, Sharing, Screen Sharing"
+  elif [ "$RET" -eq 1 ]; then
+    service disable com.apple.screensharing || return 1
+    STATUS=disabled
+  else
+    return "$RET"
+  fi
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --msgbox "The VNC Server is $STATUS" 20 60 1
+  fi
+}
+
+get_rpi_connect() { echo 1; }
+
+do_rpi_connect() { not_here "Raspberry Pi has no Raspberry Pi Connect for macOS"; }
+
+get_spi() { ask get_spi; }
+
+# The drivers of macOS have no switch: what is there is on.
+always_on() {
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --msgbox "The $2 interface is always enabled on macOS" 20 60 1
+  elif [ "$1" = 0 ]; then
+    return 0
+  else
+    not_here "The $2 interface is always enabled on macOS"
+  fi
+}
+
+do_spi() { always_on "$1" SPI; }
+
+get_i2c() { ask get_i2c; }
+
+do_i2c() { always_on "$1" "ARM I2C"; }
+
+get_serial_cons() { ask get_serial_cons; }
+
+get_serial_hw() { ask get_serial_hw; }
+
+do_serial_cons() { not_here "The console on the serial port is set before macOS starts, and PiUtilities cannot change that yet"; }
+
+do_serial_hw() { always_on "$1" serial; }
+
+do_serial() { do_serial_pi5; }
+
+do_serial_pi5() { do_serial_cons; }
+
+get_pci() { ask get_pci; }
+
+do_pci() { not_here "The driver for PCI Express chooses the speed by itself, and has no setting for it yet"; }
+
+get_boot_cli() { ask get_boot_cli; }
+
+get_autologin() { ask get_autologin; }
+
+get_autologin_cli() { ask get_autologin_cli; }
+
+get_autologin_desktop() { ask get_autologin_desktop; }
+
+get_pi4video() { echo 1; }
+
+do_pi4video() { not_here "This is for Raspberry Pi 4"; }
+
+get_composite() { echo 1; }
+
+do_composite() { not_here "macOS has no driver for composite video"; }
+
+get_leds() { ask get_leds || echo -1; }
+
+do_leds() {
+  CURRENT=$(get_leds 2> /dev/null)
+  if [ "$CURRENT" = -1 ] ; then
+    not_here "The LED behaviour cannot be changed: macOS has no driver for the light yet"
+    return
+  fi
+  DEFAULT=--defaultno
+  if [ "$CURRENT" -eq 0 ]; then
+    DEFAULT=
+  fi
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --yesno "Would you like the power LED to flash during disk activity?" $DEFAULT 20 60 2
+    RET=$?
+  else
+    RET=$1
+  fi
+  if [ "$RET" -eq 0 ]; then
+    STATUS="flash for disk activity"
+  elif [ "$RET" -eq 1 ]; then
+    STATUS="be on constantly"
+  else
+    return "$RET"
+  fi
+  ask do_leds "$RET" || return 1
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --msgbox "The power LED will $STATUS" 20 60 1
+  fi
+}
+
+get_fan() { echo 1; }
+
+get_fan_gpio() { echo 14; }
+
+get_fan_temp() { echo 80; }
+
+do_fan() { not_here "macOS has no driver for a fan on a GPIO pin. The one on the fan connector is in Pi Settings"; }
+
+get_browser() { as_user "$HELPER" get-browser; }
+
+do_browser() {
+  if [ "$INTERACTIVE" = True ]; then
+    BROWSER=$(choose "Select Browser" browsers) || return 0
+  else
+    BROWSER=$1
+  fi
+  # macOS asks the person at the screen whether that is right.
+  as_user "$HELPER" set-browser "$BROWSER" || return 1
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --msgbox "Default browser set to $BROWSER" 20 60 1
+  fi
+}
+
+do_journald_storage() { not_here "macOS keeps its logs by itself. See: log help"; }
+
+do_boot_target() {
+  if [ "$INTERACTIVE" = True ]; then
+    BOOTOPT=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Boot Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT \
+      "B1 Console" "Text console" \
+      "B2 Desktop" "Desktop GUI" \
+      3>&1 1>&2 2>&3)
+  else
+    BOOTOPT=$1
+    true
+  fi
+  if [ $? -eq 0 ]; then
+    boot_mode do_boot_target "$BOOTOPT"
+  fi
+}
+
+# The text console and its login. The reasons against it are shown, as nobody should be locked out.
+boot_mode() {
+  if [ "$INTERACTIVE" = True ]; then
+    if ! WHY=$(ask "$1" "$2" 2>&1); then
+      whiptail --msgbox "$WHY" 20 70 1
+      return 0
+    fi
+    [ -z "$WHY" ] || whiptail --msgbox "$WHY" 20 70 1
+  else
+    ask "$1" "$2" || return
+  fi
+  ASK_TO_REBOOT=1
+}
+
+# macOS asks for the password itself, and wants it only to switch this on.
+desktop_autologin() {
+  if [ "$1" -eq 0 ]; then
+    sysadminctl -autologin set -userName "$USER" -password -
+  else
+    sysadminctl -autologin off
+  fi
+  [ "$(get_autologin_desktop)" = "$1" ]
+}
+
+do_autologin() {
+  if [ -z "$USER" ]; then
+    echo "Can't configure autologin: USER unset" >&2
+    return 0
+  fi
+  CLI=$(get_boot_cli) || return 1
+  if [ "$INTERACTIVE" = True ]; then
+    DEFAULT=--defaultno
+    if [ "$(get_autologin)" = 0 ]; then
+      DEFAULT=
+    fi
+    if [ "$CLI" -eq 0 ]; then
+      whiptail --yesno "Would you like to automatically log in to the console?" $DEFAULT 20 60 2
+    else
+      whiptail --yesno "Would you like to automatically log in to the desktop?" $DEFAULT 20 60 2
+    fi
+    RET=$?
+    [ $RET -le 1 ] || return $RET
+    CONSOLE=$RET
+    DESKTOP=$RET
+  else
+    case "$1" in 1|3) CONSOLE=0 ;; *) CONSOLE=1 ;; esac
+    case "$1" in 2|3) DESKTOP=0 ;; *) DESKTOP=1 ;; esac
+  fi
+  if [ "$CLI" -eq 0 ]; then
+    if [ "$CONSOLE" -eq 0 ]; then boot_mode do_boot_behaviour B2; else boot_mode do_boot_behaviour B1; fi || return 1
+  fi
+  # With the menu only the one that counts now. A script says both.
+  if [ "$CLI" -ne 0 ] || [ "$INTERACTIVE" != True ]; then
+    if [ "$(get_autologin_desktop)" != "$DESKTOP" ]; then
+      desktop_autologin "$DESKTOP" || return 1
+    fi
+  fi
+  if [ "$INTERACTIVE" = True ]; then
+    if [ "$RET" -eq 0 ]; then STATUS=enabled; else STATUS=disabled; fi
+    whiptail --msgbox "Autologin is $STATUS" 20 60 1
+  fi
+  ASK_TO_REBOOT=1
+}
+
+do_boot_behaviour() {
+  if [ "$INTERACTIVE" = True ]; then
+    BOOTOPT=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Boot Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT \
+      "B1 Console" "Text console, requiring user to login" \
+      "B2 Console Autologin" "Text console, automatically logged in as '$USER' user" \
+      "B3 Desktop" "Desktop GUI, requiring user to login" \
+      "B4 Desktop Autologin" "Desktop GUI, automatically logged in as '$USER' user" \
+      3>&1 1>&2 2>&3)
+  else
+    BOOTOPT=$1
+    true
+  fi
+  if [ $? -eq 0 ]; then
+    case "$BOOTOPT" in
+      B1*|B2*) boot_mode do_boot_behaviour "$BOOTOPT" || return ;;
+      B3*|B4*)
+        ask do_boot_target B2 || return
+        case "$BOOTOPT" in B3*) DESKTOP=1 ;; *) DESKTOP=0 ;; esac
+        [ "$(get_autologin_desktop)" = "$DESKTOP" ] || desktop_autologin "$DESKTOP" || return 1
+        ASK_TO_REBOOT=1
+        ;;
+      *) return 1 ;;
+    esac
+  fi
+}
+
+# The settings of the bootloader go through the same two commands as on Linux.
+has_eeprom_tools() {
+  [ -x "$EEPROM_CONFIG" ] && [ -x "$EEPROM_UPDATE" ] && return 0
+  not_here "The commands rpi-eeprom-config and rpi-eeprom-update are not there"
+  return 1
+}
+
+get_bootloader_filename() {
+  # The image of the version that runs. Another one only if a person says so.
+  if ! FILNAME="$("$EEPROM_UPDATE" -L)"; then
+    FILNAME=none
+    if [ "$INTERACTIVE" = True ]; then
+      LATEST="$("$EEPROM_UPDATE" -l)"
+      if [ -n "$LATEST" ] && whiptail --yesno "The image of the current EEPROM version was not found.\n\nInstall $(basename "$LATEST") anyway?" --defaultno 20 70 2; then
+        FILNAME="$LATEST"
+      fi
+    fi
+  fi
+}
+# What the next start will have: the settings of an update that waits already, or those that the bootloader has. As with rpi-eeprom-config --edit.
+read_eeprom_config() {
+  EECFG="$(mktemp)" || return 1
+  if ! "$EEPROM_UPDATE" -P > "$EECFG" || { ! [ -s "$EECFG" ] && ! "$EEPROM_CONFIG" > "$EECFG"; } || ! [ -s "$EECFG" ]; then
+    rm -f "$EECFG"
+    return 1
+  fi
+  # A new line at the end would be in the wrong part, and hold only at times or not at all.
+  if grep '^ *\[' "$EECFG" | grep -q -v '^\[all\]$'; then
+    rm -f "$EECFG"
+    not_here "Some of the bootloader's settings hold only at some times. Change them with: sudo rpi-eeprom-config --edit"
+    return 1
+  fi
+}
+
+# Takes lines out of the bootloader's settings and puts one in: file, pattern, new lines
+change_lines() {
+  grep -v -E "$2" "$1" > "$1.new"
+  [ -z "$3" ] || printf '%s\n' "$3" >> "$1.new"
+  mv "$1.new" "$1"
+}
+
+apply_eeprom_config() {
+  get_bootloader_filename
+  if [ "${FILNAME}" = "none" ]; then
+    rm -f "$EECFG"
+    return 1
+  fi
+  "$EEPROM_CONFIG" --apply "$EECFG" "$FILNAME"
+  RET=$?
+  rm -f "$EECFG"
+  [ $RET -eq 0 ] || return 1
+  ASK_TO_REBOOT=1
+}
+
+do_network_install_ui() {
+  has_eeprom_tools || return 1
+  if [ "$INTERACTIVE" = True ]; then
+    BOOTOPT=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Bootloader network install UI" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT \
+      "B1 Always" "Always display the UI for a few seconds after power on." \
+      "B2 On demand" "Display the UI if the SHIFT key is pressed or if an error occurs." \
+      3>&1 1>&2 2>&3)
+  else
+    BOOTOPT=$1
+    true
+  fi
+  if [ $? -eq 0 ]; then
+    case "$BOOTOPT" in
+      B1*) LINES="NET_INSTALL_AT_POWER_ON=1" ;;
+      B2*) LINES="" ;;
+      *) return 1 ;;
+    esac
+    read_eeprom_config || return 1
+    change_lines "$EECFG" "^NET_INSTALL_AT_POWER_ON" "$LINES"
+    apply_eeprom_config
+  fi
+}
+
+get_ab_firmware() { echo 1; }
+
+do_ab_firmware() { not_here "The driver for the firmware cannot do AB firmware updates yet"; }
+
+# shellcheck disable=SC2120
+do_power_off_on_halt() {
+  has_eeprom_tools || return 1
+  if [ "$INTERACTIVE" = True ]; then
+    BOOTOPT=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Configure shutdown behaviour." "$WT_HEIGHT" "$WT_WIDTH" "$WT_MENU_HEIGHT" \
+      "B1 Full power off" "Switch off Pi power management (PMIC) outputs on Pi4 / Pi5 (recommended)." \
+      "B2 VPU sleep mode" "Compatibility mode for HATs (e.g. POE HAT) and GPIO power buttons (Pi4)." \
+      3>&1 1>&2 2>&3)
+  else
+    BOOTOPT=$1
+    true
+  fi
+  if [ $? -eq 0 ]; then
+    case "$BOOTOPT" in
+      B1*) LINES="POWER_OFF_ON_HALT=1
+WAKE_ON_GPIO=0" ;;
+      B2*) LINES="POWER_OFF_ON_HALT=0
+WAKE_ON_GPIO=1" ;;
+      *) return 1 ;;
+    esac
+    read_eeprom_config || return 1
+    change_lines "$EECFG" "^(POWER_OFF_ON_HALT|WAKE_ON_GPIO)" "$LINES"
+    apply_eeprom_config
+  fi
+}
+
+do_boot_order() {
+  has_eeprom_tools || return 1
+  if [ "$INTERACTIVE" = True ]; then
+    BOOTOPT=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Boot Device Order" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT \
+      "B1 SD Card Boot " "Boot from SD Card before trying NVMe and then USB (RECOMMENDED)" \
+      "B2 NVMe/USB Boot" "Boot from NVMe before trying USB and then SD Card" \
+      "B3 Network Boot " "Boot from Network unless overridden by SD Card" \
+      3>&1 1>&2 2>&3)
+  else
+    BOOTOPT=$1
+    true
+  fi
+  if [ $? -eq 0 ]; then
+    case "$BOOTOPT" in
+      B1*) ORD=0xf461; STATUS="SD Card" ;;
+      B2*) ORD=0xf146; STATUS="NVMe/USB" ;;
+      B3*) ORD=0xf21; STATUS="Network" ;;
+      *) return 1 ;;
+    esac
+    read_eeprom_config || return 1
+    change_lines "$EECFG" "^(SD_BOOT_MAX_RETRIES|NET_BOOT_MAX_RETRIES)" ""
+    if grep -q "^BOOT_ORDER=" "$EECFG"; then
+      sed -e "s/^BOOT_ORDER=.*/BOOT_ORDER=${ORD}/" "$EECFG" > "$EECFG.new" && mv "$EECFG.new" "$EECFG"
+    else
+      printf '[all]\nBOOT_ORDER=%s\n' "$ORD" >> "$EECFG"
+    fi
+    apply_eeprom_config || return 1
+    if [ "$INTERACTIVE" = True ]; then
+      whiptail --msgbox "$STATUS is default boot device" 20 60 1
+    fi
+  fi
+}
+
+do_beta_mode() { not_here "This is about the software of Raspberry Pi OS"; }
+
+do_boot_rom() {
+  has_eeprom_tools || return 1
+  if [ "$INTERACTIVE" = True ]; then
+    BOOTOPT=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Bootloader Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT \
+      "E1 Latest" "Use the latest bootloader image" \
+      "E2 Default" "Use the factory default bootloader image" \
+      3>&1 1>&2 2>&3)
+  else
+    BOOTOPT=$1
+    true
+  fi
+  if [ $? -eq 0 ]; then
+    case "$BOOTOPT" in
+      E1*) RELEASE=latest; EETYPE="Latest version" ;;
+      E2*) RELEASE=default; EETYPE="Factory default" ;;
+      *) return 1 ;;
+    esac
+    printf 'FIRMWARE_RELEASE_STATUS="%s"\n' "$RELEASE" > /etc/default/rpi-eeprom-update 2> /dev/null ||
+    { mkdir -p /etc/default && printf 'FIRMWARE_RELEASE_STATUS="%s"\n' "$RELEASE" > /etc/default/rpi-eeprom-update; } || return 1
+    chmod 644 /etc/default/rpi-eeprom-update || return 1
+    if [ "$INTERACTIVE" = True ]; then
+      whiptail --yesno "$EETYPE bootloader selected - will be loaded at next reboot.\n\nReset bootloader to default configuration?" 20 60 2
+      DEFAULTS=$?
+    else
+      DEFAULTS=${2:-1}
+    fi
+    if [ "$DEFAULTS" -eq 0 ]; then # yes
+      get_bootloader_filename
+      [ "${FILNAME}" != "none" ] && "$EEPROM_UPDATE" -d -f "$FILNAME" || return 1
+      if [ "$INTERACTIVE" = True ]; then
+        whiptail --msgbox "Bootloader reset to default configuration" 20 60 2
+      fi
+    else
+      # On Linux a service does this at the next start.
+      "$EEPROM_UPDATE" -a || return 1
+      if [ "$INTERACTIVE" = True ]; then
+        whiptail --msgbox "Bootloader not reset to defaults" 20 60 2
+      fi
+    fi
+    ASK_TO_REBOOT=1
+  fi
+}
+
+get_boot_splash() { echo 1; }
+
+do_boot_splash() { not_here "macOS has its own picture when it starts"; }
+
+get_camera() { echo 1; }
+
+do_camera() { not_here "macOS has no driver for the camera connector"; }
+
+get_onewire() { echo 1; }
+
+do_onewire() { not_here "1-Wire needs no switch on macOS: a script names its pin"; }
+
+get_legacy() { echo 1; }
+
+do_legacy() { do_camera; }
+
+do_gldriver() { not_here "This is a part of Linux"; }
+
+do_xcompmgr() { do_gldriver; }
+
+do_glamor() { do_gldriver; }
+
+do_wayland() { not_here "macOS has neither X nor Wayland: the desktop is its own"; }
+
+get_net_names() { echo 0; }
+
+do_net_names() { not_here "macOS names its network interfaces by itself"; }
+
+do_update() { not_here "This tool comes with PiUtilities, and is updated with it"; }
+
+do_audio() {
+  if [ "$INTERACTIVE" = True ]; then
+    AUDIO_OUT=$(choose "Choose the audio output" audio-outputs) || return 0
+  else
+    AUDIO_OUT=$1
+  fi
+  as_user "$HELPER" set-audio-output "$AUDIO_OUT"
+}
+
+do_resolution() { not_here "See System Settings, Displays"; }
+
+get_vnc_resolution() { echo ""; }
+
+do_vnc_resolution() { not_here "macOS chooses the size of the picture without a display by itself"; }
+
+list_wlan_interfaces() { ask list_wlan_interfaces; }
+
+do_wifi_ssid_passphrase() {
+  IFACE="$(list_wlan_interfaces | head -n 1)"
+  if [ -z "$IFACE" ]; then
+    if [ "$INTERACTIVE" = True ]; then
+      whiptail --msgbox "No wireless interface found" 20 60
+    fi
+    return 1
+  fi
+
+  SSID="$1"
+  while [ -z "$SSID" ] && [ "$INTERACTIVE" = True ]; do
+    if ! SSID=$(whiptail --inputbox "Please enter SSID" 20 60 3>&1 1>&2 2>&3); then
+      return 0
+    elif [ -z "$SSID" ]; then
+      whiptail --msgbox "SSID cannot be empty. Please try again." 20 60
+    fi
+  done
+  [ -n "$SSID" ] || return 1
+
+  PASSPHRASE="$2"
+  if [ "$INTERACTIVE" = True ]; then
+    if ! PASSPHRASE=$(whiptail --passwordbox "Please enter passphrase. Leave it empty if none." 20 60 3>&1 1>&2 2>&3); then
+      return 0
+    fi
+  fi
+
+  networksetup -setairportpower "$IFACE" on
+  # It ends with 0 even if it has failed, and says so only in words.
+  if [ -n "$PASSPHRASE" ]; then
+    SAID="$(networksetup -setairportnetwork "$IFACE" "$SSID" "$PASSPHRASE" 2>&1)"
+  else
+    SAID="$(networksetup -setairportnetwork "$IFACE" "$SSID" 2>&1)"
+  fi
+  RET=$?
+  if [ $RET -ne 0 ] || [ -n "$SAID" ]; then
+    if [ "$INTERACTIVE" = True ]; then
+      whiptail --msgbox "Failed to set SSID or passphrase" 20 60
+      return 0
+    fi
+    [ -z "$SAID" ] || echo "$SAID" >&2
+    return 1
+  fi
+}
+
+get_wifi_power_save() { not_here "macOS does not say how its Wi-Fi saves power"; }
+
+# shellcheck disable=SC2120
+do_wifi_power_save() { not_here "The driver for Wi-Fi has no setting for saving power"; }
+
+get_link_local_fallback() { echo 1; }
+
+# shellcheck disable=SC2120
+do_link_local_fallback() { not_here "macOS always takes a link-local address when nothing gives it another"; }
+
+do_finish() {
+  if [ -n "$MUST_NOT_RESTART" ]; then
+    whiptail --msgbox "DO NOT RESTART. This Raspberry Pi may not start any more, as its config.txt is not whole. Put that right first." 20 60 1
+  elif [ $ASK_TO_REBOOT -eq 1 ]; then
+    whiptail --yesno "Would you like to reboot now?" 20 60 2
+    if [ $? -eq 0 ]; then # yes
+      sync
+      shutdown -r now
+    fi
+  fi
+  exit 0
+}
+
+# $1 = filename, $2 = key name
+get_json_string_val() {
+  sed -n -e "s/^[[:space:]]*\"$2\"[[:space:]]*:[[:space:]]*\"\(.*\)\"[[:space:]]*,$/\1/p" $1
+}
+
+do_apply_os_config() { not_here "This is for the first start of Raspberry Pi OS"; }
+
+get_overlay_now() { echo 1; }
+
+get_overlay_conf() { echo 1; }
+
+get_bootro_now() { echo 1; }
+
+get_bootro_conf() { echo 1; }
+
+is_uname_current() { return 0; }
+
+enable_overlayfs() { do_overlayfs; }
+
+disable_overlayfs() { do_overlayfs; }
+
+enable_bootro() { do_overlayfs; }
+
+disable_bootro() { do_overlayfs; }
+
+do_overlayfs() { not_here "macOS starts from a sealed system volume that is always read-only"; }
+
+# The network service that has the way out, or the first one that is on
+network_service() {
+  DEVICE="$(route -n get default 2> /dev/null | sed -n 's/^ *interface: *//p')"
+  networksetup -listnetworkserviceorder | awk -v device="$DEVICE" '
+    /^\(([0-9]+|\*)\) / { name = $0; sub(/^\([^)]*\) /, "", name); off = /^\(\*\)/ }
+    /^\(Hardware Port: / { if (!off) { if (first == "") first = name; if (device != "" && index($0, "Device: " device ")")) found = name } }
+    END { print (found != "" ? found : first) }'
+}
+
+get_proxy() {
+  SERVICE="$(network_service)"
+  case "$1" in
+    http) SAID="$(networksetup -getwebproxy "$SERVICE")" ;;
+    https) SAID="$(networksetup -getsecurewebproxy "$SERVICE")" ;;
+    no)
+      networksetup -getproxybypassdomains "$SERVICE" | grep -v " " | paste -s -d , -
+      return 0
+      ;;
+    *) echo ""; return 0 ;;
+  esac
+  echo "$SAID" | awk '/^Enabled: Yes/ { on = 1 } /^Server: / { server = $2 } /^Port: / { port = $2 } END { print (on && server != "" ? "http://" server ":" port : "") }'
+}
+
+do_proxy() {
+  SCHEMES="$1"
+  ADDRESS="$2"
+  case "$SCHEMES" in
+    all) CURRENT="$(get_proxy http)"; SCHEMES="http https" ;;
+    http | https | no) CURRENT="$(get_proxy "$SCHEMES")" ;;
+    *) not_here "macOS has no proxy for $SCHEMES"; return ;;
+  esac
+  if [ "$INTERACTIVE" = True ]; then
+    if [ "$SCHEMES" = "no" ]; then
+      STRING="Please enter a comma separated list of addresses that should be excluded from using proxy servers.\\nEg: localhost,127.0.0.1,localaddress,.localdomain.com"
+    else
+      STRING="Please enter proxy address.\\nEg: http://proxy:8080"
+    fi
+    if ! ADDRESS="$(whiptail --inputbox "$STRING"  20 60 "$CURRENT" 3>&1 1>&2 2>&3)"; then
+      return 0
+    fi
+  fi
+  SERVICE="$(network_service)"
+  [ -n "$SERVICE" ] || return 1
+  if [ "$SCHEMES" = no ]; then
+    # The words of a list, and no patterns for files
+    set -f
+    oIFS="$IFS"
+    IFS=", "
+    # shellcheck disable=SC2086
+    set -- $ADDRESS
+    IFS="$oIFS"
+    set +f
+    [ $# -gt 0 ] || set -- Empty
+    networksetup -setproxybypassdomains "$SERVICE" "$@" || return 1
+  else
+    PLACE="${ADDRESS#*://}"
+    PLACE="${PLACE%%/*}"
+    case "$PLACE" in
+      *@*) not_here "macOS asks for the name and password of a proxy itself. Please give the address without them"; return ;;
+      *:*) PORT="${PLACE##*:}"; PLACE="${PLACE%:*}" ;;
+      *) PORT=80 ;;
+    esac
+    case "$PORT" in "" | *[!0-9]*) return 1 ;; esac
+    for SCHEME in $SCHEMES; do
+      case "$SCHEME" in http) KIND=webproxy ;; https) KIND=securewebproxy ;; esac
+      if [ -z "$PLACE" ]; then
+        networksetup "-set${KIND}state" "$SERVICE" off || return 1
+      else
+        networksetup "-set${KIND}" "$SERVICE" "$PLACE" "$PORT" || return 1
+      fi
+    done
+  fi
+  if [ -z "$ADDRESS" ]; then STATUS=cleared; else STATUS=updated; fi
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --msgbox "Proxy settings $STATUS" 20 60 1
+  fi
+}
+
+get_usb_current() { ask get_usb_current; }
+
+change_config_txt() {
+  config_txt "$1" "$2" && return 0
+  # Then nothing may offer a restart, whatever else was changed.
+  [ $? -ne 70 ] || MUST_NOT_RESTART=1
+  return 1
+}
+do_usb_current() {
+  DEFAULT=--defaultno
+  if [ "$(get_usb_current)" = 0 ]; then
+    DEFAULT=
+  fi
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --yesno "Would you like the USB current limit to be disabled?" $DEFAULT 20 60 2
+    RET=$?
+  else
+    RET=$1
+  fi
+  if [ "$RET" -eq 0 ]; then
+    change_config_txt usb_max_current_enable 1 || return 1
+    STATUS=disabled
+  elif [ "$RET" -eq 1 ]; then
+    change_config_txt usb_max_current_enable "" || return 1
+    STATUS=enabled
+  else
+    return "$RET"
+  fi
+  # get_usb_current says what the firmware has now, and that is the old until then.
+  ASK_TO_REBOOT=1
+
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --msgbox "The USB current limit is $STATUS after a restart" 20 60 1
+  fi
+}
+
+get_squeekboard() { echo 2; }
+
+do_squeekboard() { not_here "The on-screen keyboard of macOS is in System Settings, Accessibility, Keyboard"; }
+
+get_squeek_output() { echo ""; }
+
+do_squeek_output() { not_here "The on-screen keyboard of macOS can be dragged to any display"; }
+
+get_sudo_pass() {
+  if sudo -l -n -U $USER 2> /dev/null | grep -q "(ALL) NOPASSWD: ALL" 2> /dev/null ; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
+do_sudo_pass() {
+  # sudo does not read a file with a dot in its name
+  PSFILE="/etc/sudoers.d/010_$(printf %s "$USER" | tr . _)-nopasswd"
+  DEFAULT=--defaultno
+  if [ "$(get_sudo_pass)" -eq 0 ]; then
+    DEFAULT=
+  fi
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --yesno \
+      "Would you like the admin (sudo) password to be enabled?" \
+      $DEFAULT 20 60 2
+    RET=$?
+  else
+    RET=$1
+  fi
+  if [ "$RET" -eq 0 ]; then
+    rm -f "$PSFILE" || return 1
+    STATUS=enabled
+  elif [ "$RET" -eq 1 ]; then
+    case "$USER" in "" | root | *[!A-Za-z0-9._-]*) return 1 ;; esac
+    NEWFILE="$(mktemp)" || return 1
+    echo "$USER ALL=(ALL) NOPASSWD: ALL" > "$NEWFILE"
+    # A mistake in there would lock everybody out of sudo.
+    visudo -cqf "$NEWFILE" && install -o root -g wheel -m 0440 "$NEWFILE" "$PSFILE"
+    RET=$?
+    rm -f "$NEWFILE"
+    [ $RET -eq 0 ] || return 1
+    STATUS=disabled
+  else
+    return "$RET"
+  fi
+  if [ "$INTERACTIVE" = True ]; then
+    whiptail --msgbox "The admin password is $STATUS" 20 60 1
+  fi
+}
+
+nonint() {
+  "$@"
+}
+
+batch() {
+  for cmd in "$@"
+  do
+    echo "$cmd" $($cmd)
+  done
+}
+
+#
+# Command line options for non-interactive use
+#
+for i in $*
+do
+  case $i in
+  --memory-split)
+    OPT_MEMORY_SPLIT=GET
+    printf "Not currently supported\n"
+    exit 1
+    ;;
+  --memory-split=*)
+    OPT_MEMORY_SPLIT=$(echo $i | sed 's/[-a-zA-Z0-9]*=//')
+    printf "Not currently supported\n"
+    exit 1
+    ;;
+  --expand-rootfs)
+    INTERACTIVE=False
+    do_expand_rootfs
+    exit $?
+    ;;
+  --apply-os-config)
+    INTERACTIVE=False
+    do_apply_os_config
+    exit $?
+    ;;
+  nonint | batch)
+    INTERACTIVE=False
+    #echo "$@"
+    "$@"
+    exit $?
+    ;;
+  *)
+    # unknown option
+    ;;
+  esac
+done
+
+#if [ "GET" = "${OPT_MEMORY_SPLIT:-}" ]; then
+#  set -u # Fail on unset variables
+#  get_current_memory_split
+#  echo $CURRENT_MEMSPLIT
+#  exit 0
+#fi
+
+# Everything else needs to be run as root
+if [ $(id -u) -ne 0 ]; then
+  printf "Script must be run as root. Try 'sudo raspi-config'\n"
+  exit 1
+fi
+
+if [ -n "${OPT_MEMORY_SPLIT:-}" ]; then
+  set -e # Fail when a command errors
+  set_memory_split "${OPT_MEMORY_SPLIT}"
+  exit 0
+fi
+
+do_system_menu() {
+  if is_pi ; then
+    FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "System Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+      "S1 Wireless LAN" "Enter SSID and passphrase" \
+      "S2 Audio" "Select audio out through HDMI or 3.5mm jack" \
+      "S3 Password" "Change password for the '$USER' user" \
+      "S4 Hostname" "Set name for this computer on a network" \
+      "S5 Boot" "Select boot into desktop or to command line" \
+      "S6 Auto Login" "Enable auto login to desktop or to command line" \
+      "S7 Splash Screen" "Choose graphical splash screen or text boot" \
+      "S8 Power LED" "Set behaviour of power LED" \
+      "S9 Browser" "Choose default web browser" \
+      "S10 Admin Password" "Enable or disable sudo password" \
+      3>&1 1>&2 2>&3)
+  elif is_live ; then
+    FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "System Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+      "S1 Wireless LAN" "Enter SSID and passphrase" \
+      "S3 Password" "Change password for the '$USER' user" \
+      "S4 Hostname" "Set name for this computer on a network" \
+      "S5 Boot" "Select boot into desktop or to command line" \
+      "S6 Auto Login" "Enable auto login to desktop or to command line" \
+      "S9 Browser" "Choose default web browser" \
+      "S10 Admin Password" "Enable or disable sudo password" \
+      3>&1 1>&2 2>&3)
+  else
+    FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "System Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+      "S1 Wireless LAN" "Enter SSID and passphrase" \
+      "S3 Password" "Change password for the '$USER' user" \
+      "S4 Hostname" "Set name for this computer on a network" \
+      "S5 Boot" "Select boot into desktop or to command line" \
+      "S6 Auto Login" "Enable auto login to desktop or to command line" \
+      "S7 Splash Screen" "Choose graphical splash screen or text boot" \
+      "S9 Browser" "Choose default web browser" \
+      "S10 Admin Password" "Enable or disable sudo password" \
+      3>&1 1>&2 2>&3)
+  fi
+  RET=$?
+  if [ $RET -eq 1 ]; then
+    return 0
+  elif [ $RET -eq 0 ]; then
+    case "$FUN" in
+      S1\ *) do_wifi_ssid_passphrase ;;
+      S2\ *) do_audio ;;
+      S3\ *) do_change_pass ;;
+      S4\ *) do_hostname ;;
+      S5\ *) do_boot_target ;;
+      S6\ *) do_autologin ;;
+      S7\ *) do_boot_splash ;;
+      S8\ *) do_leds ;;
+      S9\ *) do_browser ;;
+      S10\ *) do_sudo_pass ;;
+      *) whiptail --msgbox "Programmer error: unrecognized option" 20 60 1 ;;
+    esac || whiptail --msgbox "There was an error running option $FUN" 20 60 1
+  fi
+}
+
+do_display_menu() {
+  if is_pi ; then
+    if is_wayland; then
+      if is_pifour; then
+        FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Display Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+          "D2 Screen Blanking" "Enable/disable screen blanking" \
+          "D4 Composite" "Enable/disable composite output" \
+          "D5 4Kp60 HDMI" "Enable 4Kp60 resolution on HDMI0" \
+          "D6 Onscreen Keyboard" "Enable on-screen keyboard" \
+          "D7 Keyboard Output" "Select monitor used for on-screen keyboard" \
+          3>&1 1>&2 2>&3)
+      else
+        FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Display Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+          "D2 Screen Blanking" "Enable/disable screen blanking" \
+          "D4 Composite" "Enable/disable composite output" \
+          "D6 Onscreen Keyboard" "Enable on-screen keyboard" \
+          "D7 Keyboard Output" "Select monitor used for on-screen keyboard" \
+          3>&1 1>&2 2>&3)
+      fi
+    else
+      if is_pifour; then
+        FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Display Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+          "D1 Underscan" "Remove black border around screen" \
+          "D2 Screen Blanking" "Enable/disable screen blanking" \
+          "D3 VNC Resolution" "Set resolution for headless use" \
+          "D4 Composite" "Enable/disable composite output" \
+          "D5 4Kp60 HDMI" "Enable 4Kp60 resolution on HDMI0" \
+          3>&1 1>&2 2>&3)
+      else
+        FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Display Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+          "D1 Underscan" "Remove black border around screen" \
+          "D2 Screen Blanking" "Enable/disable screen blanking" \
+          "D3 VNC Resolution" "Set resolution for headless use" \
+          "D4 Composite" "Enable/disable composite output" \
+          3>&1 1>&2 2>&3)
+      fi
+    fi
+  else
+    if is_wayland; then
+      FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Display Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+        "D2 Screen Blanking" "Enable/disable screen blanking" \
+        "D6 Onscreen Keyboard" "Enable on-screen keyboard" \
+        "D7 Keyboard Output" "Select monitor used for on-screen keyboard" \
+        3>&1 1>&2 2>&3)
+    else
+      FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Display Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+        "D1 Underscan" "Remove black border around screen" \
+        "D2 Screen Blanking" "Enable/disable screen blanking" \
+        3>&1 1>&2 2>&3)
+    fi
+  fi
+  RET=$?
+  if [ $RET -eq 1 ]; then
+    return 0
+  elif [ $RET -eq 0 ]; then
+    case "$FUN" in
+      D1\ *) do_overscan_kms ;;
+      D2\ *) do_blanking ;;
+      D3\ *) do_vnc_resolution ;;
+      D4\ *) do_composite ;;
+      D5\ *) do_pi4video ;;
+      D6\ *) do_squeekboard ;;
+      D7\ *) do_squeek_output ;;
+      *) whiptail --msgbox "Programmer error: unrecognized option" 20 60 1 ;;
+    esac || whiptail --msgbox "There was an error running option $FUN" 20 60 1
+  fi
+}
+
+do_interface_menu() {
+  if is_pi ; then
+    FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Interfacing Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+      "I1 SSH" "Enable/disable remote command line access using SSH" \
+      "I2 RPi Connect" "Enable/disable Raspberry Pi Connect" \
+      "I3 VNC" "Enable/disable graphical remote desktop access" \
+      "I4 SPI" "Enable/disable automatic loading of SPI kernel module" \
+      "I5 I2C" "Enable/disable automatic loading of I2C kernel module" \
+      "I6 Serial Port" "Enable/disable shell messages on the serial connection" \
+      "I7 1-Wire" "Enable/disable one-wire interface" \
+      3>&1 1>&2 2>&3)
+  elif is_wayland ; then
+    FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Interfacing Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+      "I1 SSH" "Enable/disable remote command line access using SSH" \
+      "I2 RPi Connect" "Enable/disable Raspberry Pi Connect" \
+      "I3 VNC" "Enable/disable graphical remote desktop access" \
+      3>&1 1>&2 2>&3)
+  else
+    FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Interfacing Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+      "I1 SSH" "Enable/disable remote command line access using SSH" \
+      "I2 RPi Connect" "Enable/disable Raspberry Pi Connect" \
+      3>&1 1>&2 2>&3)
+  fi
+  RET=$?
+  if [ $RET -eq 1 ]; then
+    return 0
+  elif [ $RET -eq 0 ]; then
+    case "$FUN" in
+      I1\ *) do_ssh ;;
+      I2\ *) do_rpi_connect ;;
+      I3\ *) do_vnc ;;
+      I4\ *) do_spi ;;
+      I5\ *) do_i2c ;;
+      I6\ *) if is_pifive ; then do_serial_pi5 ; else do_serial ; fi ;;
+      I7\ *) do_onewire ;;
+      *) whiptail --msgbox "Programmer error: unrecognized option" 20 60 1 ;;
+    esac || whiptail --msgbox "There was an error running option $FUN" 20 60 1
+  fi
+}
+
+do_performance_menu() {
+  case "$(get_pi_type)" in
+    [03]) FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Performance Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+          "P2 Overlay File System" "Enable/disable read-only file system" \
+          3>&1 1>&2 2>&3) ;;
+    [12]) FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Performance Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+          "P1 Overclock" "Configure CPU overclocking" \
+          "P2 Overlay File System" "Enable/disable read-only file system" \
+          3>&1 1>&2 2>&3) ;;
+    4) FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Performance Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+          "P2 Overlay File System" "Enable/disable read-only file system" \
+          "P3 Fan" "Set behaviour of GPIO case fan" \
+          3>&1 1>&2 2>&3) ;;
+    *) FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Performance Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+          "P2 Overlay File System" "Enable/disable read-only file system" \
+          "P4 USB Current" "Set USB current limit" \
+          3>&1 1>&2 2>&3) ;;
+  esac
+  RET=$?
+  if [ $RET -eq 1 ]; then
+    return 0
+  elif [ $RET -eq 0 ]; then
+    case "$FUN" in
+      P1\ *) do_overclock ;;
+      P2\ *) do_overlayfs ;;
+      P3\ *) do_fan ;;
+      P4\ *) do_usb_current ;;
+      *) whiptail --msgbox "Programmer error: unrecognized option" 20 60 1 ;;
+    esac || whiptail --msgbox "There was an error running option $FUN" 20 60 1
+  fi
+}
+
+do_internationalisation_menu() {
+  FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Localisation Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+    "L1 Locale" "Configure language and regional settings" \
+    "L2 Timezone" "Configure time zone" \
+    "L3 Keyboard" "Set keyboard layout to match your keyboard" \
+    "L4 WLAN Country" "Set legal wireless channels for your country" \
+    3>&1 1>&2 2>&3)
+  RET=$?
+  if [ $RET -eq 1 ]; then
+    return 0
+  elif [ $RET -eq 0 ]; then
+    case "$FUN" in
+      L1\ *) do_change_locale ;;
+      L2\ *) do_change_timezone ;;
+      L3\ *) do_configure_keyboard ;;
+      L4\ *) do_wifi_country ;;
+      *) whiptail --msgbox "Programmer error: unrecognized option" 20 60 1 ;;
+    esac || whiptail --msgbox "There was an error running option $FUN" 20 60 1
+  fi
+}
+
+do_advanced_menu() {
+  if is_pifive ; then
+    FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Advanced Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+      "A1 Expand Filesystem" "Ensures that all of the SD card is available" \
+      "A2 Network Interface Names" "Enable/disable predictable network i/f names" \
+      "A3 Network Proxy Settings" "Configure network proxy settings" \
+      "A4 Boot Order" "Choose boot device priority (SD/net/USB/NVMe)" \
+      "A5 Bootloader Version" "Selects the latest or the factory default bootloader" \
+      "A6 Beta Access" "Select beta or release software repository" \
+      "A7 Wayland" "Switch between X and Wayland backends" \
+      "A8 PCIe Speed" "Set PCIe x1 port speed" \
+      "A9 Network Install UI" "Select display of bootloader network install UI" \
+      "A10 Shutdown Behaviour" "Configure shutdown behavior" \
+      "A11 Logging" "Set storage location for logs" \
+      "A12 WLAN Power Save" "Enable/disable WLAN power saving" \
+      "A13 Link-local Fallback" "Enable/disable link-local address fallback" \
+      "A14 AB Firmware" "Enable/disable AB firmware updates" \
+      3>&1 1>&2 2>&3)
+  elif is_pifour ; then
+    FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Advanced Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+      "A1 Expand Filesystem" "Ensures that all of the SD card is available" \
+      "A2 Network Interface Names" "Enable/disable predictable network i/f names" \
+      "A3 Network Proxy Settings" "Configure network proxy settings" \
+      "A4 Boot Order" "Choose boot device priority (SD/net/USB/NVMe)" \
+      "A5 Bootloader Version" "Selects the latest or the factory default bootloader" \
+      "A6 Beta Access" "Select beta or release software repository" \
+      "A7 Wayland" "Switch between X and Wayland backends" \
+      "A9 Network Install UI" "Select display of bootloader network install UI" \
+      "A10 Shutdown Behaviour" "Configure shutdown behavior" \
+      "A11 Logging" "Set storage location for logs" \
+      "A12 WLAN Power Save" "Enable/disable WLAN power saving" \
+      "A13 Link-local Fallback" "Enable/disable link-local address fallback" \
+      3>&1 1>&2 2>&3)
+  elif is_pi ; then
+    FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Advanced Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+      "A1 Expand Filesystem" "Ensures that all of the SD card is available" \
+      "A2 Network Interface Names" "Enable/disable predictable network i/f names" \
+      "A3 Network Proxy Settings" "Configure network proxy settings" \
+      "A6 Beta Access" "Select beta or release software repository" \
+      "A7 Wayland" "Switch between X and Wayland backends" \
+      "A11 Logging" "Set storage location for logs" \
+      "A12 WLAN Power Save" "Enable/disable WLAN power saving" \
+      "A13 Link-local Fallback" "Enable/disable link-local address fallback" \
+      3>&1 1>&2 2>&3)
+  else
+    FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Advanced Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+      "A2 Network Interface Names" "Enable/disable predictable network i/f names" \
+      "A3 Network Proxy Settings" "Configure network proxy settings" \
+      "A6 Beta Access" "Select beta or release software repository" \
+      "A7 Wayland" "Switch between X and Wayland backends" \
+      "A11 Logging" "Set storage location for logs" \
+      "A12 WLAN Power Save" "Enable/disable WLAN power saving" \
+      "A13 Link-local Fallback" "Enable/disable link-local address fallback" \
+      3>&1 1>&2 2>&3)
+  fi
+  RET=$?
+  if [ $RET -eq 1 ]; then
+    return 0
+  elif [ $RET -eq 0 ]; then
+    case "$FUN" in
+      A1\ *) do_expand_rootfs ;;
+      A2\ *) do_net_names ;;
+      A3\ *) do_proxy_menu ;;
+      A4\ *) do_boot_order ;;
+      A5\ *) do_boot_rom ;;
+      A6\ *) do_beta_mode ;;
+      A7\ *) do_wayland ;;
+      A8\ *) do_pci ;;
+      A9\ *) do_network_install_ui ;;
+      A10\ *) do_power_off_on_halt ;;
+      A11\ *) do_journald_storage ;;
+      A12\ *) do_wifi_power_save ;;
+      A13\ *) do_link_local_fallback ;;
+      A14\ *) do_ab_firmware ;;
+      *) whiptail --msgbox "Programmer error: unrecognized option" 20 60 1 ;;
+    esac || whiptail --msgbox "There was an error running option $FUN" 20 60 1
+  fi
+}
+
+do_proxy_menu() {
+  FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Network Proxy Settings" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Back --ok-button Select \
+    "P1 All" "Set the same proxy for all schemes" \
+    "P2 HTTP" "Set the HTTP proxy" \
+    "P3 HTTPS" "Set the HTTPS/SSL proxy" \
+    "P4 FTP" "Set the FTP proxy" \
+    "P5 RSYNC" "Set the RSYNC proxy" \
+    "P6 Exceptions" "Set addresses for which a proxy server should not be used" \
+    3>&1 1>&2 2>&3)
+  RET=$?
+  if [ $RET -eq 1 ]; then
+    return 0
+  elif [ $RET -eq 0 ]; then
+    case "$FUN" in
+      P1\ *) do_proxy all ;;
+      P2\ *) do_proxy http ;;
+      P3\ *) do_proxy https ;;
+      P4\ *) do_proxy ftp ;;
+      P5\ *) do_proxy rsync ;;
+      P6\ *) do_proxy no;;
+      *) whiptail --msgbox "Programmer error: unrecognized option" 20 60 1 ;;
+    esac || whiptail --msgbox "There was an error running option $FUN" 20 60 1
+  fi
+}
+
+#
+# Interactive use loop
+#
+if [ "$INTERACTIVE" = True ]; then
+  calc_wt_size
+  while [ "$USER" = "root" ] || [ -z "$USER" ]; do
+    if ! USER=$(whiptail --inputbox "raspi-config could not determine the default user.\\n\\nWhat user should these settings apply to?" 20 60 pi 3>&1 1>&2 2>&3); then
+      return 0
+    fi
+  done
+  while true; do
+    if is_pi ; then
+      FMEMSIZE="$(expr "$(sysctl -n hw.memsize)" / 1073741824)GB"
+      FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --backtitle "$("$HELPER" model), ${FMEMSIZE}" --menu "Setup Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Finish --ok-button Select \
+        "1 System Options" "Configure system settings" \
+        "2 Display Options" "Configure display settings" \
+        "3 Interface Options" "Configure connections to peripherals" \
+        "4 Performance Options" "Configure performance settings" \
+        "5 Localisation Options" "Configure language and regional settings" \
+        "6 Advanced Options" "Configure advanced settings" \
+        "8 Update" "Update this tool to the latest version" \
+        "9 About raspi-config" "Information about this configuration tool" \
+        3>&1 1>&2 2>&3)
+    else
+      FUN=$(whiptail --title "Raspberry Pi Software Configuration Tool (raspi-config)" --menu "Setup Options" $WT_HEIGHT $WT_WIDTH $WT_MENU_HEIGHT --cancel-button Finish --ok-button Select \
+        "1 System Options" "Configure system settings" \
+        "2 Display Options" "Configure display settings" \
+        "3 Interface Options" "Configure connections to peripherals" \
+        "5 Localisation Options" "Configure language and regional settings" \
+        "6 Advanced Options" "Configure advanced settings" \
+        "8 Update" "Update this tool to the latest version" \
+        "9 About raspi-config" "Information about this configuration tool" \
+        3>&1 1>&2 2>&3)
+    fi
+    RET=$?
+    if [ $RET -eq 1 ]; then
+      do_finish
+    elif [ $RET -eq 0 ]; then
+      case "$FUN" in
+        1\ *) do_system_menu ;;
+        2\ *) do_display_menu ;;
+        3\ *) do_interface_menu ;;
+        4\ *) do_performance_menu ;;
+        5\ *) do_internationalisation_menu ;;
+        6\ *) do_advanced_menu ;;
+        8\ *) do_update ;;
+        9\ *) do_about ;;
+        *) whiptail --msgbox "Programmer error: unrecognized option" 20 60 1 ;;
+      esac || whiptail --msgbox "There was an error running option $FUN" 20 60 1
+    else
+      exit 1
+    fi
+  done
+fi

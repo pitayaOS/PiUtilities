@@ -49,7 +49,7 @@ struct SwitchControllerTests {
         try await until { isSet == true }
     }
 
-    /// As with piconfig: the app takes it over, and keeps it for the next start.
+    /// As with raspi-config: the app takes it over, and keeps it for the next start.
     @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func somebodyElseSwitches(_ isOn: Bool) async throws {
         let light = controller()
         light.choose(!isOn)

@@ -13,14 +13,14 @@ final class SettingsWindow: NSWindow {
     /// It is not opened again: the next one is a new window.
     private var isClosed = false
 
-    init(monitor: BoardMonitor, fan: FanController, light: SwitchController, wifi: WiFiController, bootMode: BootModeController, speed: SpeedController, pins: PinMonitor, icon: MenuBarIcon, preferences: AlertPreferences, notifier: Notifier, navigation: Navigation) {
+    init(monitor: BoardMonitor, fan: FanController, light: SwitchController, wifi: WiFiController, bootMode: BootModeController, bootloader: BootloaderController, speed: SpeedController, pins: PinMonitor, icon: MenuBarIcon, preferences: AlertPreferences, notifier: Notifier, navigation: Navigation) {
         self.navigation = navigation
         self.monitor = monitor
         self.pins = pins
         super.init(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 625), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                    backing: .buffered, defer: false)
         isReleasedWhenClosed = false
-        let host = NSHostingController(rootView: SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, speed: speed, pins: pins, icon: icon, preferences: preferences, notifier: notifier, navigation: navigation))
+        let host = NSHostingController(rootView: SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, bootloader: bootloader, speed: speed, pins: pins, icon: icon, preferences: preferences, notifier: notifier, navigation: navigation))
         host.sceneBridgingOptions = .toolbars
         host.sizingOptions = []
         contentViewController = host

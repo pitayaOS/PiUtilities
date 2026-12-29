@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self?.notifier.deliver($0, reading: $1)
     })
     private(set) lazy var bootMode = BootModeController(source: AppDelegate.bootModeSource)
+    private(set) lazy var bootloader = BootloaderController(editor: AppDelegate.bootloaderEditor)
     private(set) lazy var speed = AppDelegate.speed(on: board)
     let pins = PinMonitor()
     let navigation = Navigation()
@@ -106,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             navigation.show(pane)
         }
         if window == nil {
-            let window = SettingsWindow(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, speed: speed, pins: pins, icon: icon, preferences: preferences, notifier: notifier, navigation: navigation)
+            let window = SettingsWindow(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, bootloader: bootloader, speed: speed, pins: pins, icon: icon, preferences: preferences, notifier: notifier, navigation: navigation)
             window.delegate = self
             window.center()
             window.setFrameAutosaveName("Settings")
@@ -165,6 +166,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if UserDefaults.standard.string(forKey: "SimulateBoard") != nil { return SimulatedBootMode() }
         #endif
         return SystemBootMode(access: .password(prompt: String(localized: "Pi Settings wants to change how macOS starts.")))
+    }
+
+    private static var bootloaderEditor: any BootloaderEditing {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "SimulateBoard") != nil { return SimulatedBootloaderEditor() }
+        #endif
+        return SystemBootloaderEditor(prompt: String(localized: "Pi Settings wants to change the bootloader of this Raspberry Pi."))
     }
 
     private static var source: any BoardSource {

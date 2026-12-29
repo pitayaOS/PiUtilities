@@ -67,7 +67,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### raspi-config
+
+`raspi-config/raspi-config` is Raspberry Pi's [script](https://github.com/RPi-Distro/raspi-config), changed for macOS. It is under the MIT License, Copyright (c) 2012 Alex Bradbury: [raspi-config/LICENSE](raspi-config/LICENSE). [What was changed](raspi-config/PORTING.md).
+
+### rpi-eeprom
+
+`rpi-eeprom/rpi-eeprom-update` is Raspberry Pi's [script](https://github.com/raspberrypi/rpi-eeprom), changed for macOS. `raspi-config-helper/Bootloader.swift`, which is `rpi-eeprom-config`, is written anew after their Python script, and has its options, messages and help. Both are under the BSD 3-Clause licence, Copyright 2019, Raspberry Pi (Trading) Ltd.: [rpi-eeprom/LICENSE](rpi-eeprom/LICENSE). [What was changed](rpi-eeprom/PORTING.md). Their bootloader images, which that file also speaks of, are not here: the command fetches them from Raspberry Pi.
+
 ### When you hand out builds
+
+The licences of `raspi-config` and `rpi-eeprom` are in `build/install/usr/local/share/doc`, and stay with the commands.
 
 If you hand out `vcgencmd`, `pinctrl`, `pigpiod`, `PiPins.framework`, `libPiHeader.dylib`, the Python packages or Pi Settings, these notices have to go with them.
 
@@ -85,7 +95,6 @@ Apart from the parts above, the code is our own. Names, numbers, results and som
 | `Python/gpiod` | [libgpiod](https://libgpiod.readthedocs.io) | LGPL | The public documentation. Its source was not used |
 | `i2cdetect` | i2c-tools | GPL | The manual page. Its source was not used |
 | `Python/piheader` | Adafruit's [Blinka](https://github.com/adafruit/Adafruit_Blinka), PureIO, onewire, ds18x20, hx711 and neopixel; [w1thermsensor](https://github.com/timofurrer/w1thermsensor) | MIT | Documentation and source |
-| `piconfig` | [raspi-config](https://github.com/RPi-Distro/raspi-config) | MIT | The names of its questions, and the form of the answers |
 
 ## Libraries that this one supports
 

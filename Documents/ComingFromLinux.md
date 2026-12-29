@@ -38,7 +38,7 @@ python3 -m venv ~/pins
 
 Install the packages from `wheels` first. Otherwise pip fetches the Linux versions of them. For Adafruit's libraries, add `Adafruit-Blinka`, the libraries for your parts, and `Adafruit-Blinka-Raspberry-Pi-PWM` if you use `pwmio`.
 
-The commands `pigpiod`, `pinctrl`, `i2cdetect` and `piconfig` are in `build/ReleaseData/Build/Products/Release`. Copy them to the Pi and into `/usr/local/bin`.
+`build/install` has the commands `raspi-config`, `vcgencmd`, `pinctrl`, `i2cdetect` and `pigpiod` as they belong on the Pi, in `/usr/local`. Copy the whole folder: `raspi-config` needs its helper in `/usr/local/libexec/PiUtilities`.
 
 ## Projects, and what to change in them
 

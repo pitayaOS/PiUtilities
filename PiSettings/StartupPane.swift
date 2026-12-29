@@ -4,15 +4,18 @@
 import PiKit
 import SwiftUI
 
-/// How the Pi starts: macOS with its desktop or without, and the bootloader's settings, which it only shows.
+/// How the Pi starts: macOS with its desktop or without, and the bootloader's settings and version.
 struct StartupPane: View {
     var monitor: BoardMonitor
     var bootMode: BootModeController
+    var editor: BootloaderController
     @State private var showsAll = false
+    @State private var showsOrder = false
 
     var body: some View {
         PaneHeader(symbol: "power", color: .teal, title: Pane.startup.title,
                    text: monitor.bootloader == nil ? String(localized: "Choose how macOS starts on your \(monitor.identity?.shortName ?? "").")
+                       : editor.isAvailable ? String(localized: "Choose where your \(monitor.identity?.shortName ?? "") starts from, and keep its bootloader up to date.")
                        : String(localized: "See where your \(monitor.identity?.shortName ?? "") starts from, and how its bootloader is set up."))
         let model = monitor.identity?.revision?.model
         if let warnings = monitor.bootloader?.warnings(on: model, startDrive: monitor.startDrive) {
@@ -26,18 +29,65 @@ struct StartupPane: View {
             BootModeSection(bootMode: bootMode)
         }
         if let bootloader = monitor.bootloader {
+            let next = editor.next(bootloader), circumstances = BootloaderChange.Circumstances(model: model ?? .pi5, startDrive: monitor.startDrive, usesSecureBoot: monitor.usesSecureBoot)
+            // Without the commands, or with settings that aren't whole, it only shows.
+            let canChange = editor.isAvailable && bootloader.isWhole && model != nil
             Section {
                 LabeledContent("Start from") {
-                    Text(Wording.order(bootloader)).multilineTextAlignment(.trailing)
+                    Text(Wording.order(next)).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
                 }
-                LabeledContent("Network install", value: Wording.networkInstall(bootloader.networkInstall(on: model)))
-                LabeledContent("After shutdown", value: Wording.afterShutdown(bootloader.turnsPowerOff(on: model)))
+                if canChange {
+                    LabeledContent("Order") {
+                        Button("Change…") { showsOrder = true }.disabled(editor.isLocked)
+                    }
+                }
+                if canChange, let install = next.networkInstall(on: model), install == .atPowerOn || install == .withShiftKey {
+                    Picker("Network install", selection: Binding(get: { install == .atPowerOn }, set: { value in Task { await editor.change(.networkInstall(atPowerOn: value), of: bootloader, on: circumstances) } })) {
+                        Text(Wording.networkInstall(.atPowerOn)).tag(true)
+                        Text(Wording.networkInstall(.withShiftKey)).tag(false)
+                    }
+                    .disabled(editor.isLocked)
+                } else {
+                    LabeledContent("Network install", value: Wording.networkInstall(next.networkInstall(on: model)))
+                }
+                if canChange, let turnsOff = next.turnsPowerOff(on: model) {
+                    Picker("After shutdown", selection: Binding(get: { turnsOff }, set: { value in Task { await editor.change(.afterShutdown(turnsPowerOff: value), of: bootloader, on: circumstances) } })) {
+                        Text("Turn Power Off").tag(true)
+                        Text("Keep Power On").tag(false)
+                    }
+                    .disabled(editor.isLocked)
+                } else {
+                    LabeledContent("After shutdown", value: Wording.afterShutdown(next.turnsPowerOff(on: model)))
+                }
+                BootloaderProgress(editor: editor)
             } footer: {
-                Text("These are the settings that were used when your Raspberry Pi last started. Pi Settings can't change them. A shutdown from macOS might not follow the setting for it.").foregroundStyle(.secondary)
+                Text(canChange ? "Changes take effect after a restart. Keep the power connected then: the bootloader updates itself, and if the power fails during that, your Raspberry Pi might not start any more."
+                     : "These are the settings that were used when your Raspberry Pi last started. Pi Settings can't change them.").foregroundStyle(.secondary)
+            }
+            .task(id: bootloader) { editor.compare(with: bootloader) }
+            .sheet(isPresented: $showsOrder) {
+                OrderSheet(drives: next.order.flatMap { BootloaderChange.Order($0.tried)?.drives } ?? [.nvme, .sdCard, .usbDrive]) { order in
+                    Task { await editor.change(.startFrom(order), of: bootloader, on: circumstances) }
+                }
             }
             Section {
                 if let date = bootloader.date {
-                    LabeledContent("Bootloader", value: date)
+                    LabeledContent("Bootloader") {
+                        HStack {
+                            Text(date)
+                            if canChange, !editor.isWaiting {
+                                switch editor.check {
+                                case .newer(let version): Button("Update to \(version)…") { Task { await editor.update(to: version, from: bootloader) } }.disabled(editor.isWorking)
+                                default: Button("Check for Update") { Task { await editor.look(from: bootloader) } }.disabled(editor.isWorking)
+                                }
+                            }
+                        }
+                    }
+                    switch editor.check {
+                    case .current: Text("This is the newest version.").foregroundStyle(.secondary)
+                    case .noAnswer: ProblemLabel(text: String(localized: "Raspberry Pi's server didn't answer."), color: .orange)
+                    case .newer, nil: EmptyView()
+                    }
                 }
                 LabeledContent("All settings") {
                     Button("Show…") { showsAll = true }
@@ -45,6 +95,76 @@ struct StartupPane: View {
             }
             .sheet(isPresented: $showsAll) { AllSettings(settings: bootloader.settings) }
         }
+    }
+}
+
+/// What waits for the restart, what has become of it, and what went wrong.
+private struct BootloaderProgress: View {
+    var editor: BootloaderController
+
+    var body: some View {
+        if editor.isWorking {
+            LabeledContent("This can take some seconds.") { ProgressView().controlSize(.small) }.foregroundStyle(.secondary)
+        }
+        switch editor.outcome {
+        case .waiting:
+            LabeledContent {
+                Button("Undo") { Task { await editor.cancel() } }.disabled(editor.isWorking)
+            } label: {
+                Text(editor.request?.version.map { String(localized: "Version \($0) will be installed after a restart.") } ?? String(localized: "The new settings take effect after a restart."))
+            }
+        case .notDone, .different:
+            LabeledContent {
+                Button("OK") { editor.forget() }
+            } label: {
+                ProblemLabel(text: editor.outcome == .notDone ? String(localized: "The bootloader wasn't changed. It has what it had before the restart.")
+                             : String(localized: "The bootloader has other settings or another version than you asked for."), color: .orange)
+            }
+        case .done, nil: EmptyView()
+        }
+        if let failure = editor.failure {
+            ProblemLabel(text: failure, color: .red)
+        }
+    }
+}
+
+/// The three drives, to be put in order with buttons, which a keyboard and VoiceOver reach as well.
+struct OrderSheet: View {
+    @State var drives: [BootOrder.Step]
+    var choose: (BootloaderChange.Order) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Start From").font(.headline)
+            Text("Your Raspberry Pi tries these one after the other, and starts from the first that has a system.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                ForEach(Array(drives.enumerated()), id: \.element) { index, drive in
+                    if index > 0 { Divider() }
+                    HStack {
+                        Text("\(index + 1)").foregroundStyle(.secondary).monospacedDigit()
+                        Text(Wording.name(drive))
+                        Spacer()
+                        Button("Move Up", systemImage: "chevron.up") { drives.swapAt(index, index - 1) }.disabled(index == 0)
+                        Button("Move Down", systemImage: "chevron.down") { drives.swapAt(index, index + 1) }.disabled(index == drives.count - 1)
+                    }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless).padding(10)
+                    .accessibilityElement(children: .contain).accessibilityLabel(Wording.name(drive))
+                }
+            }
+            .background(.background, in: .rect(cornerRadius: 6))
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Use This Order") {
+                    if let order = BootloaderChange.Order(drives) { choose(order) }
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
     }
 }
 

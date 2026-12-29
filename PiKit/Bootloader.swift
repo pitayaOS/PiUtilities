@@ -92,6 +92,9 @@ public struct BootloaderSettings: Hashable, Sendable {
                 if section == .configTxt {
                     break               // from here on it is for config.txt
                 }
+            } else if line == "hidden" {
+                // A whole line that the driver keeps back: perhaps this setting, written in an unusual way. One that comes after it counts.
+                if section == .all || section == .sometimes { value = .unclear }
             } else if let equals = line.firstIndex(of: "="), line[..<equals].trimmingCharacters(in: .whitespaces) == key {
                 switch section {
                 case .all:
@@ -122,9 +125,14 @@ public struct BootloaderSettings: Hashable, Sendable {
     func number(of key: String, standard: Int?) -> Int? {
         switch value(of: key) {
         case .missing: standard
-        case .text(let text): Int(text)
+        case .text(let text): Self.number(text)
         case .hidden, .unclear: nil
         }
+    }
+
+    /// Also `0x1`, and `0xffffffff` for -1, as the numbers have 32 bits.
+    private static func number(_ text: String) -> Int? {
+        text.lowercased().hasPrefix("0x") ? UInt32(text.dropFirst(2), radix: 16).map { Int(Int32(bitPattern: $0)) } : Int(text)
     }
 }
 
@@ -133,6 +141,10 @@ public struct BootloaderReading: Hashable, Sendable {
     public var settings: BootloaderSettings
     /// Such as "2026-12-02".
     public var date: String?
+    /// The firmware's words about its version.
+    public var version: String?
+    /// Whether these are all of the settings, with nothing hidden. Only then they may be the base for a change: they are written as a whole.
+    public var isWhole = false
 
     public init(settings: BootloaderSettings, date: String? = nil) {
         self.settings = settings
@@ -140,8 +152,10 @@ public struct BootloaderReading: Hashable, Sendable {
     }
 
     /// With the answers to `bootloader_config` and `bootloader_version`.
-    public init(config: String, isCut: Bool, version: String?) {
+    public init(config: String, isCut: Bool, isOpen: Bool = false, version: String?) {
         self.init(settings: BootloaderSettings(text: config, isCut: isCut))
+        self.version = version
+        isWhole = isOpen && !isCut
         if let day = version?.split(whereSeparator: \.isWhitespace).first, day.wholeMatch(of: /\d{4}\/\d{2}\/\d{2}/) != nil {
             date = String(day.replacing("/", with: "-"))
         }
@@ -234,6 +248,13 @@ public struct BootloaderReading: Hashable, Sendable {
         }
         if powerOffOnHalt(on: model) == 1, settings.number(of: "WAIT_FOR_POWER_BUTTON", standard: 0) == 1 { warnings.append(.staysOffAfterPowerCut) }
         return warnings
+    }
+}
+
+extension StartRecord {
+    /// A property of the device tree with one number, such as `/chosen` and `rpi-min-boot-ver`. `nil` without it.
+    public static func number(_ property: String, at path: String) -> UInt32? {
+        (SystemBoard.deviceTree(path)[property] as? Data).flatMap { $0.count == 4 ? $0.reduce(0) { $0 << 8 | UInt32($1) } : nil }
     }
 }
 

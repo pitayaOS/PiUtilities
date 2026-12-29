@@ -18,6 +18,8 @@ private final class PretendedDriver: MailboxDriver {
         /// The driver's errors for the next calls, before it answers again.
         var errors: [kern_return_t] = []
         var refusal: String?
+        /// Of `kMailboxReadWhole`, or `nil` for a driver that does not have it.
+        var flags: UInt64?
         var board: [UInt64] = [0xd04171, 5000]
         var open: Set<io_connect_t> = []
         /// Connections of a driver that has ended.
@@ -70,6 +72,10 @@ private final class PretendedDriver: MailboxDriver {
             case kMailboxRead where input.count == 1 && answer.numbers.count == 2 && answer.bytes.count == kMailboxTextLimit:
                 answer.numbers = [state.refusal == nil ? 0 : UInt64(UInt32(bitPattern: -1)), 12]
                 answer.bytes = Array((state.refusal ?? "answer \(input[0])").utf8)
+            case kMailboxReadWhole where input.count == 1 && answer.numbers.count == 3 && answer.bytes.count == kMailboxTextLimit:
+                guard let flags = state.flags else { return kIOReturnUnsupported }       // a driver from before it
+                answer.numbers = [state.refusal == nil ? 0 : UInt64(UInt32(bitPattern: -1)), 12, flags]
+                answer.bytes = Array((state.refusal ?? (input[0] == UInt64(kMailboxBootloaderConfig) ? "[all]\nBOOT_ORDER=0xf416" : "2026/12/02 07:14:07\nversion 8f766213 (release)\ntimestamp 1796195647")).utf8)
             case kMailboxBoard where input.isEmpty && answer.numbers.count == 2 && answer.bytes.isEmpty:
                 answer.numbers = state.board
             default:
@@ -90,10 +96,26 @@ struct MailboxTests {
     private static let requests: [FirmwareRequest] = [.temperature, .throttling]
         + [ClockDomain.arm, .core, .h264, .isp, .v3d, .uart, .pwm, .emmc, .pixel, .vec, .hdmi, .dpi].map(FirmwareRequest.clock)
         + [VoltageRail.core, .memoryController, .memoryIO, .memoryPhysical].map(FirmwareRequest.voltage)
-        + [.powerChannels, .version, .usbMaxCurrent]
+        + [.powerChannels, .version, .usbMaxCurrent, .bootloaderSettings, .bootloaderVersion]
+
+    /// The bootloader's settings may be the base for a change only if the driver says nothing against it.
+    @Test func bootloaderSettings() throws {
+        let driver = PretendedDriver(), board = SystemBoard(model: "RaspberryPi5,1", mailbox: Mailbox(driver: driver))
+        #expect(throws: BoardError.unsupported(nil)) { try board.bootloader() }
+        for (flags, isWhole, isCut) in [(0, true, false), (1, false, true), (2, false, false), (3, false, true), (4, false, false)] as [(UInt64, Bool, Bool)] {
+            driver.state.withLock { $0.flags = flags }
+            let reading = try board.bootloader()
+            #expect(reading.isWhole == isWhole && reading.settings.isCut == isCut && reading.settings.text == "[all]\nBOOT_ORDER=0xf416" && reading.date == "2026-12-02")
+            #expect(reading.version.flatMap(BootloaderVersion.init(answer:)) == BootloaderVersion(buildTime: 1_796_195_647, hash: "8f766213"))
+        }
+        driver.state.withLock { $0.refusal = "error=1" }
+        #expect(throws: BoardError.unsupported("error=1")) { try board.bootloader() }
+        let faults = driver.state.withLock { $0.faults }
+        #expect(faults.isEmpty)
+    }
 
     @Test func numbersOfTheRequests() {
-        #expect(Self.requests.map(\.number) == Array(0..<kMailboxRequests))
+        #expect(Self.requests.map(\.number) == Array(0..<kMailboxConfigArmFreq))
         #expect(kMailboxService == SystemBoard.mailboxDriver && kMailboxServiceBefore == SystemBoard.formerNames[SystemBoard.mailboxDriver])
     }
 

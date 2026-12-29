@@ -3,7 +3,10 @@ Copyright 2026 Alex Garcia
 
 Parts are from programs of Raspberry Pi Ltd and Broadcom Europe Ltd, under the
 BSD 3-Clause licence, and from smbus2 by Karl-Petter Lindegaard, under the MIT
-licence. CREDITS.md has their notices.
+licence. raspi-config is a changed version of Raspberry Pi's script, under the MIT
+licence. rpi-eeprom-update is a changed version of theirs, and rpi-eeprom-config
+follows theirs, both under the BSD 3-Clause licence.
+CREDITS.md has their notices.
 
 The Pitaya name and logo are not covered by the licence. All rights to them are
 reserved. PiSettings/LOGO.txt names the files.

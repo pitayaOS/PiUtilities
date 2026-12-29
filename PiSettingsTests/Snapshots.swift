@@ -84,13 +84,22 @@ struct Snapshots {
         while monitor.identity != nil, light.state == nil, light.error == nil { try await Task.sleep(for: .milliseconds(20)) }
         let bootMode = BootModeController(source: SimulatedBootMode(state == "normal" ? .init(next: .set(.desktop), now: .desktop, hasKeyboard: true) : state == "overheated" ? .init(next: .set(.console), now: .desktop, hasKeyboard: true, autologin: "pi") : state == "undervoltage" ? .init(next: .mixed, now: .desktop) : state == "withoutFirmware" ? .init(next: .set(.console), now: nil, obstacle: .notSafe) : .init(next: .set(.console), now: .desktop), concerns: [.noRemoteLogin]))
         await bootMode.update()
+        // Nothing in one state; another order waits for the restart in another, and in the next the bootloader did not take it.
+        let bootloader = BootloaderController(editor: SimulatedBootloaderEditor(newest: "2027-01-08"), defaults: defaults, started: 100)
+        if let reading = monitor.bootloader, let order = BootloaderChange.Order([.nvme, .sdCard, .usbDrive]) {
+            switch state {
+            case "normal": await bootloader.look(from: reading)
+            default: await bootloader.change(.startFrom(order), of: reading, on: .init(model: .pi5, startDrive: .nvme, usesSecureBoot: nil))
+            }
+            if state == "normal" { try await save(OrderSheet(drives: [.nvme, .sdCard, .usbDrive]) { _ in }.background(Color(nsColor: .windowBackgroundColor)), size: nil, to: folder.appending(path: "normal-order.png")) }
+        }
         for pane in Pane.allCases where monitor.identity != nil || pane == .overview || pane == .general {
-            let view = SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, speed: SpeedController(), pins: pins, icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: notifier, navigation: Navigation(pane: pane))
+            let view = SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, bootloader: bootloader, speed: SpeedController(), pins: pins, icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: notifier, navigation: Navigation(pane: pane))
             try await save(view, size: NSSize(width: 740, height: pane == .overview ? 1000 : pane == .cooling ? 860 : 700), to: folder.appending(path: "\(state)-\(pane).png"))
         }
         if state == "normal", let simulated = source as? SimulatedBoard {
             func picture(_ name: String) async throws {
-                let view = SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, speed: SpeedController(), pins: pins, icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: notifier, navigation: Navigation(pane: .wifi))
+                let view = SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, bootloader: bootloader, speed: SpeedController(), pins: pins, icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: notifier, navigation: Navigation(pane: .wifi))
                 try await save(view, size: NSSize(width: 740, height: 860), to: folder.appending(path: "wifi-\(name).png"))
             }
             simulated.update { $0.wifi?.mayBeSlow = true }
@@ -121,12 +130,12 @@ struct Snapshots {
             simulated.update { $0.fanControl?.lowest = SimulatedBoard.State.driversLowest }
             fan.choose(.quieter)
             while fan.state?.set == nil { try await Task.sleep(for: .milliseconds(20)) }
-            let quieter = SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, speed: SpeedController(), pins: pins, icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: notifier, navigation: Navigation(pane: .cooling))
+            let quieter = SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, bootloader: bootloader, speed: SpeedController(), pins: pins, icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: notifier, navigation: Navigation(pane: .cooling))
             try await save(quieter, size: NSSize(width: 740, height: 860), to: folder.appending(path: "normal-cooling-quieter.png"))
             simulated.update { $0.fanControlError = .notPermitted }
             fan.choose(.fullSpeed)
             while fan.error == nil { try await Task.sleep(for: .milliseconds(20)) }
-            let view = SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, speed: SpeedController(), pins: pins, icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: notifier, navigation: Navigation(pane: .cooling))
+            let view = SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, bootloader: bootloader, speed: SpeedController(), pins: pins, icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: notifier, navigation: Navigation(pane: .cooling))
             try await save(view, size: NSSize(width: 740, height: 860), to: folder.appending(path: "normal-cooling-refused.png"))
         }
         if state == "normal", let simulated = source as? SimulatedBoard {
@@ -134,7 +143,7 @@ struct Snapshots {
                 let running = speed.plan?.running ?? 2400
                 simulated.update { ($0.clocks[.arm], $0.clockLimits.arm) = (running * 1_000_000, running * 1_000_000) }
                 monitor.take(Board(source: simulated).reading(.full), at: 0)
-                let view = SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, speed: speed, pins: pins, icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: notifier, navigation: Navigation(pane: .speed))
+                let view = SettingsView(monitor: monitor, fan: fan, light: light, wifi: wifi, bootMode: bootMode, bootloader: bootloader, speed: speed, pins: pins, icon: MenuBarIcon(defaults: TestDefaults().values), preferences: preferences, notifier: notifier, navigation: Navigation(pane: .speed))
                 try await save(view, size: NSSize(width: 740, height: 960), to: folder.appending(path: "speed-\(name).png"))
                 if name == "trying" {
                     let menu = MenuPanel(monitor: monitor, fan: fan, speed: speed, quit: {}) { _ in }.background(Color(nsColor: .windowBackgroundColor))

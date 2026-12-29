@@ -13,7 +13,7 @@ struct ToolTests {
     private let on = ToolResult(output: "0\n"), off = ToolResult(output: "1\n")
 
     private func isNotHere(_ result: ToolResult) -> Bool {
-        result.output.isEmpty && result.error.hasPrefix("piconfig: ") && result.error.hasSuffix("\n") && result.status == 69
+        result.output.isEmpty && result.error.hasPrefix("raspi-config: ") && result.error.hasSuffix("\n") && result.status == 69
     }
 
     @Test func sharing() {
@@ -85,7 +85,7 @@ struct ToolTests {
         #expect(tool.run(["batch", "do_leds"]).status == 69)
         for (error, status) in [(BoardError.notPermitted, 77), (.failed(5), 1), (.unsupported(nil), 69)] as [(BoardError, Int32)] {
             board.update { $0.setStatusLightError = error }
-            #expect(run("do_leds", "0").status == status && run("do_leds", "0").error.hasPrefix("piconfig: ") && run("get_leds") == off)
+            #expect(run("do_leds", "0").status == status && run("do_leds", "0").error.hasPrefix("raspi-config: ") && run("get_leds") == off)
         }
         board.update { $0.statusLight = nil }
         #expect(isNotHere(run("get_leds")) && isNotHere(run("do_leds", "0")))

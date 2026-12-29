@@ -25,7 +25,7 @@ final class SwitchController {
                                          look: { board throws(BoardError) in try board.wifi().automatic }, set: { board, isOn throws(BoardError) in try board.setWiFiRestart(isOn) })
     }
 
-    /// What was chosen, here or by somebody else, as with piconfig: the switch is the driver's and not this app's.
+    /// What was chosen, here or by somebody else, as with raspi-config: the switch is the driver's and not this app's.
     private(set) var isOn: Bool
     /// It was on here, and then something else switched it off: the driver itself, or another program.
     private(set) var wasSwitchedOff = false

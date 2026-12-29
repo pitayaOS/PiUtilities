@@ -1,0 +1,3 @@
+#!/bin/sh
+# Raspberry Pi's rpi-eeprom-config for macOS. On Linux it is a Python script, which a new macOS cannot run.
+exec /usr/local/libexec/PiUtilities/raspi-config-helper rpi-eeprom-config "$@"

@@ -13,6 +13,7 @@ final class BoardMonitor {
     private(set) var firmwareVersion: FirmwareVersion?
     private(set) var usbMaxCurrent: Bool?
     private(set) var bootloader: BootloaderReading?
+    private(set) var usesSecureBoot: Bool?
     /// Where the bootloader loaded this system from, if the loader says it.
     private(set) var startDrive: BootOrder.Step?
     /// What the views show.
@@ -108,7 +109,7 @@ final class BoardMonitor {
             }
         }.value
         switch answer {
-        case .success(let reading): (bootloader, startDrive) = (reading, record.drive)
+        case .success(let reading): (bootloader, startDrive, usesSecureBoot) = (reading, record.drive, record.usesSecureBoot)
         case .failure(.unsupported): hasNoBootloader = true
         case .failure: break
         }

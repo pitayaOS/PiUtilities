@@ -5,7 +5,7 @@
 #
 #   Tools/build.sh                 everything, Release: the app, the commands, the libraries, and the Python packages in build/wheels
 #   Tools/build.sh test            every unit test; the bundles run side by side
-#   Tools/build.sh test vcgencmd   one bundle: PiHeader, PiPins, pinctrl, i2cdetect, pigpiod, PiKit, vcgencmd, piconfig, PiSettings or python
+#   Tools/build.sh test vcgencmd   one bundle: PiHeader, PiPins, pinctrl, i2cdetect, pigpiod, PiKit, vcgencmd, raspi-config-helper, PiSettings or python
 #   Tools/build.sh snapshots <folder>   pictures of Pi Settings in seven states of the board
 set -euo pipefail
 # macOS's own nm, grep and sed first: others of the same name, for example from Homebrew, may answer differently.
@@ -60,8 +60,8 @@ if [ "${1:-}" != test ]; then
     products="$data/Build/Products/Release"
     widgets="$products/Pi Settings.app/Contents/PlugIns/PiSettingsWidgets.appex"
     inside="$products/Pi Settings.app/Contents/Frameworks"
-    Tools/check_instructions.py "$inside/libPiHeader.dylib" "$inside/PiPins.framework/PiPins" "$products/vcgencmd" "$products/piconfig" "$products/pinctrl" "$products/i2cdetect" "$products/pigpiod" "$products/Pi Settings.app/Contents/MacOS/Pi Settings" "$widgets/Contents/MacOS/PiSettingsWidgets" "$products/libPiHeader.dylib" "$products/PiPins.framework/PiPins"
-    for product in "$products/vcgencmd" "$products/piconfig" "$products/pinctrl" "$products/i2cdetect" "$products/pigpiod" "$products/Pi Settings.app" "$widgets" "$products/libPiHeader.dylib" "$products/PiPins.framework" \
+    Tools/check_instructions.py "$inside/libPiHeader.dylib" "$inside/PiPins.framework/PiPins" "$products/vcgencmd" "$products/raspi-config-helper" "$products/pinctrl" "$products/i2cdetect" "$products/pigpiod" "$products/Pi Settings.app/Contents/MacOS/Pi Settings" "$widgets/Contents/MacOS/PiSettingsWidgets" "$products/libPiHeader.dylib" "$products/PiPins.framework/PiPins"
+    for product in "$products/vcgencmd" "$products/raspi-config-helper" "$products/pinctrl" "$products/i2cdetect" "$products/pigpiod" "$products/Pi Settings.app" "$widgets" "$products/libPiHeader.dylib" "$products/PiPins.framework" \
             "$inside/libPiHeader.dylib" "$inside/PiPins.framework"; do
         codesign --verify --strict --deep "$product"
         # Only the widgets need an entitlement, the sandbox. One that is not allowed keeps a program from starting.
@@ -84,7 +84,7 @@ if [ "${1:-}" != test ]; then
     done
     # No program may read the board's serial number or hardware ID.
     for binary in "$products/Pi Settings.app/Contents/MacOS/Pi Settings" "$widgets/Contents/MacOS/PiSettingsWidgets" "$inside/PiPins.framework/PiPins" "$products/libPiHeader.dylib" \
-        "$products"/{vcgencmd,piconfig,pinctrl,i2cdetect,pigpiod}; do
+        "$products"/{vcgencmd,raspi-config-helper,pinctrl,i2cdetect,pigpiod}; do
         [ -s "$binary" ] || { echo "error: nothing to look at: $binary"; exit 1; }
         if LC_ALL=C grep -aqE 'IOPlatformSerialNumber|IOPlatformUUID|serial-number|gethostuuid|system_profiler' "$binary"; then echo "error: $binary asks for the board's serial number or hardware ID"; exit 1; fi
     done
@@ -105,7 +105,22 @@ if [ "${1:-}" != test ]; then
         PYTHONPATH="$trial" "$python" -c 'import lgpio, smbus, spidev, gpiod.line, piheader.blinka, piheader.pulses'
         rm -r "$trial"
     done
-    echo "in $products: Pi Settings.app, vcgencmd, piconfig, pinctrl, i2cdetect, pigpiod, libPiHeader.dylib, PiPins.framework"
+    # What an installation puts on a Mac, as it lies there. /etc/paths has /usr/local/bin, so the Terminal finds the commands.
+    install="build/install/usr/local"
+    rm -rf build/install
+    mkdir -p "$install/bin" "$install/libexec/PiUtilities" "$install/share/doc/raspi-config" "$install/share/doc/rpi-eeprom"
+    cp "$products"/{vcgencmd,pinctrl,i2cdetect,pigpiod} raspi-config/raspi-config rpi-eeprom/rpi-eeprom-{config,update} "$install/bin"
+    cp "$products/raspi-config-helper" rpi-eeprom/start-partition.sh "$install/libexec/PiUtilities"
+    cp raspi-config/{LICENSE,PORTING.md} "$install/share/doc/raspi-config"
+    cp rpi-eeprom/{LICENSE,PORTING.md} "$install/share/doc/rpi-eeprom"
+    chmod 755 "$install"/bin/* "$install/libexec/PiUtilities/raspi-config-helper"
+    chmod 644 "$install/libexec/PiUtilities/start-partition.sh"
+    (cd build/install && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 > ../install.sha256)
+    # The script and its helper have to agree on the place.
+    for command in raspi-config rpi-eeprom-config rpi-eeprom-update; do
+        grep -q "/usr/local/libexec/PiUtilities/raspi-config-helper" "$install/bin/$command" || { echo "error: $command looks for its helper somewhere else"; exit 1; }
+    done
+    echo "in $products: Pi Settings.app, vcgencmd, raspi-config-helper, pinctrl, i2cdetect, pigpiod, libPiHeader.dylib, PiPins.framework"
     exit
 fi
 
@@ -117,7 +132,7 @@ if [ -z "${2:-}" ] || [ "$2" = python ]; then
     # The oldest Python that the modules are for comes with Xcode, and Homebrew's is a new one. build/libraries has the libraries of others, if somebody has made it: see Python/tests/libraries.txt.
     for python in /usr/bin/python3 /opt/homebrew/bin/python3 build/libraries/bin/python; do [ ! -x "$python" ] || pythons+=("$python"); done
 fi
-if [ "${2:-}" = python ]; then bundles=(); elif [ -n "${2:-}" ]; then bundles=("$2Tests"); else bundles=(PiHeaderTests PiPinsTests pinctrlTests i2cdetectTests pigpiodTests PiKitTests vcgencmdTests piconfigTests PiSettingsTests); fi
+if [ "${2:-}" = python ]; then bundles=(); elif [ -n "${2:-}" ]; then bundles=("$2Tests"); else bundles=(PiHeaderTests PiPinsTests pinctrlTests i2cdetectTests pigpiodTests PiKitTests vcgencmdTests raspi-config-helperTests PiSettingsTests); fi
 products=build/DerivedData/Build/Products/Debug
 jobs=()
 # Bash 3.2, which macOS has, takes an empty list for an unset one.

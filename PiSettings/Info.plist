@@ -9,7 +9,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>io.xcr.PiSettings.single-board-computer-3</string>
 			<key>UTTypeDescription</key>
-			<string>Single-Board Computer</string>
+			<string>Raspberry Pi</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>com.apple.mac</string>
@@ -33,7 +33,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>io.xcr.PiSettings.compute-module-1</string>
 			<key>UTTypeDescription</key>
-			<string>Compute Module</string>
+			<string>Raspberry Pi</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>com.apple.mac</string>
@@ -56,7 +56,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>io.xcr.PiSettings.keyboard-computer-1</string>
 			<key>UTTypeDescription</key>
-			<string>Keyboard Computer</string>
+			<string>Raspberry Pi</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>com.apple.mac</string>
@@ -78,7 +78,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>io.xcr.PiSettings.keyboard-computer-lit-1</string>
 			<key>UTTypeDescription</key>
-			<string>Keyboard Computer</string>
+			<string>Raspberry Pi</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>com.apple.mac</string>

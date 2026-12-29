@@ -37,11 +37,11 @@ struct Tool {
         """
 
     /// Those that this tool answers, in the firmware's order.
-    static let commands = ["commands", "measure_clock", "measure_temp", "measure_volts", "get_config", "get_throttled", "version", "pmic_read_adc"]
+    static let commands = ["commands", "measure_clock", "measure_temp", "measure_volts", "get_config", "get_throttled", "version", "pmic_read_adc", "bootloader_config", "bootloader_version"]
 
     /// Those that the firmware also knows. They write, or show what is not needed here.
     static let leftOut: Set = [
-        "set_logging", "bootloader_config", "bootloader_version", "cache_flush", "codec_enabled", "get_mem", "get_rsts", "get_hvs_asserts",
+        "set_logging", "cache_flush", "codec_enabled", "get_mem", "get_rsts", "get_hvs_asserts",
         "pmicrd", "pmicwr", "read_ring_osc", "readmr", "otp_dump", "power_monitor",
     ]
 
@@ -62,6 +62,8 @@ struct Tool {
             return ask(.throttling)
         case "version":
             return ask(.version)
+        case "bootloader_config", "bootloader_version":
+            return bootloader(command == "bootloader_config")
         case "measure_clock":
             guard let parameter else {
                 return Self.firmwareError(2, "Invalid arguments")
@@ -90,6 +92,19 @@ struct Tool {
             return ToolResult(output: try source.response(to: request) + "\n")
         } catch .unsupported(let words?) {
             return ToolResult(output: "vc_gencmd_read_response returned -1\n\(words)\n", status: 255)
+        } catch {
+            return ToolResult(error: "vcgencmd: \(Self.explanation(of: error))\n", status: 255)
+        }
+    }
+
+    /// What the driver hides, or the firmware could not hand over whole, is said as an error: the text is no base for a change then.
+    private func bootloader(_ asksForSettings: Bool) -> ToolResult {
+        do {
+            let reading = try source.bootloader()
+            if asksForSettings {
+                return ToolResult(output: reading.settings.text + "\n", error: reading.isWhole ? "" : "vcgencmd: these are not all of the bootloader's settings, or some are hidden\n")
+            }
+            return reading.version.map { ToolResult(output: $0 + "\n") } ?? ToolResult(error: "vcgencmd: the firmware did not say its bootloader's version\n", status: 255)
         } catch {
             return ToolResult(error: "vcgencmd: \(Self.explanation(of: error))\n", status: 255)
         }

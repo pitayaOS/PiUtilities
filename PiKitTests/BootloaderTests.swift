@@ -114,9 +114,27 @@ struct BootloaderTests {
         #expect(StartRecord(properties: [:], fields: Data(all.utf8)) == StartRecord(drive: nil), "no node")
     }
 
-    /// The driver has no such question yet, so there is no page.
-    @Test func notYet() {
-        #expect(throws: BoardError.unsupported(nil)) { try SystemBoard(model: "RaspberryPi5,1").bootloader() }
+    /// What the driver really hands over: a line that it keeps back may be the setting itself, such as "BOOT_ORDER = 0xf416".
+    @Test func linesThatAreHidden() {
+        func reading(_ text: String) -> BootloaderReading { BootloaderReading(config: text, isCut: false, version: nil) }
+        for text in ["hidden", "[all]\nBOOT_UART=1\nhidden", "BOOT_ORDER=0xf461\nhidden", "[hidden]\nhidden", "[pi5]\nhidden\n[all]"] {
+            #expect(reading(text).order == nil && reading(text).warnings(on: .pi5, startDrive: .nvme).isEmpty, "\(text)")
+        }
+        #expect(reading("hidden\nBOOT_ORDER=0xf416").order == BootOrder(code: 0xf416) && reading("[none]\nhidden\n[all]\nBOOT_UART=1").order == .standard)
+        #expect(reading("SOMETHING=hidden").order == .standard && reading("BOOT_UART=1\n[config.txt]\nhidden").order == .standard)
+    }
+
+    @Test func hexadecimalNumbers() {
+        func reading(_ text: String) -> BootloaderReading { BootloaderReading(config: text, isCut: false, version: nil) }
+        #expect(reading("POWER_OFF_ON_HALT=0x1").turnsPowerOff(on: .pi5) == true && reading("POWER_OFF_ON_HALT=0x0").turnsPowerOff(on: .computeModule5) == false)
+        #expect(reading("POWER_OFF_ON_HALT=1\nWAIT_FOR_POWER_BUTTON=0x1").warnings(on: .pi5, startDrive: nil) == [.staysOffAfterPowerCut])
+        #expect(reading("BOOT_ORDER=0xf461\nSD_BOOT_MAX_RETRIES=0xffffffff").warnings(on: .pi5, startDrive: .nvme) == [.triesForEver(.sdCard)])
+        #expect(reading("POWER_OFF_ON_HALT=0x").turnsPowerOff(on: .pi5) == nil && reading("POWER_OFF_ON_HALT=0x100000000").turnsPowerOff(on: .pi5) == nil)
+    }
+
+    /// Without the driver there is no page. MailboxTests has what an older one says.
+    @Test func withoutTheDriver() {
+        #expect(throws: BoardError.driverMissing(SystemBoard.mailboxDriver)) { try SystemBoard(model: "RaspberryPi5,1").bootloader() }
         #expect(throws: BoardError.notRaspberryPi) { try SystemBoard(model: "Mac16,1").bootloader() }
         #expect(SystemBoard(model: "Mac16,1").startRecord().drive == nil)
     }

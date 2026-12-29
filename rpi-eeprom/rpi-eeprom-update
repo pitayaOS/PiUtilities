@@ -1,0 +1,568 @@
+#!/bin/sh
+
+# Raspberry Pi bootloader EEPROM updater.
+#
+# This is Raspberry Pi's script (https://github.com/raspberrypi/rpi-eeprom, commit 21f50c3), changed for macOS by
+# PiUtilities. See LICENSE file for copyright and license details. PORTING.md says what differs.
+
+set -e
+
+EXIT_SUCCESS=0
+EXIT_UPDATE_REQUIRED=1
+EXIT_FAILED=2
+EXIT_EEPROM_FROZEN=3
+
+# It runs as root: only commands of macOS and those that came with this one.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
+umask 022
+CONFIG_TOOL=/usr/local/bin/rpi-eeprom-config
+HELPER=/usr/local/libexec/PiUtilities/raspi-config-helper
+DEFAULTS=/etc/default/rpi-eeprom-update
+FIRMWARE_ROOT=/usr/local/lib/firmware/raspberrypi/bootloader-2712
+FIRMWARE_BACKUP_DIR=/usr/local/var/lib/raspberrypi/bootloader/backup
+SOURCE=https://raw.githubusercontent.com/raspberrypi/rpi-eeprom/master/firmware-2712
+LISTING=https://api.github.com/repos/raspberrypi/rpi-eeprom/contents/firmware-2712
+
+OVERWRITE_CONFIG=0
+EEPROM_SIZE=2097152
+BOOTLOADER_AUTO_UPDATE_MIN_VERSION=1746713597
+
+if [ -f "${DEFAULTS}" ]; then
+   # Only root can change it, or it is not read
+   if [ "$(stat -f '%u %Lp' "${DEFAULTS}")" = "0 644" ]; then
+      . "${DEFAULTS}"
+   else
+      echo "WARNING: ${DEFAULTS} is not used, because it does not belong to root alone" >&2
+   fi
+fi
+FIRMWARE_RELEASE_STATUS=${FIRMWARE_RELEASE_STATUS:-default}
+case "${FIRMWARE_RELEASE_STATUS}" in
+   critical) FIRMWARE_RELEASE_STATUS=default ;;
+   stable | beta) FIRMWARE_RELEASE_STATUS=latest ;;
+esac
+RPI_EEPROM_ALLOW_DOWNGRADE=${RPI_EEPROM_ALLOW_DOWNGRADE:-0}
+
+TMP_DIR=""
+. "${HELPER%/*}/start-partition.sh"
+cleanup() {
+   releaseBootFS
+   if [ -n "${TMP_DIR}" ]; then
+      rm -f "${TMP_DIR}/pieeprom.bin" "${TMP_DIR}/pieeprom.upd" "${TMP_DIR}/pieeprom.sig" "${TMP_DIR}/config" "${TMP_DIR}/waiting" "${TMP_DIR}/listing"
+      rmdir "${TMP_DIR}" 2> /dev/null || true
+   fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+die() {
+   echo "$@" >&2
+   exit ${EXIT_FAILED}
+}
+
+warn() {
+   echo "$@" >&2
+}
+
+tmpDir() {
+   [ -n "${TMP_DIR}" ] || TMP_DIR="$(mktemp -d)"
+}
+
+day() {
+   date -u -r "$1"
+}
+
+getBootloaderConfig() {
+   # It fails if the settings are not known whole.
+   "${CONFIG_TOOL}"
+}
+
+BOOTLOADER_CURRENT_VERSION=
+getBootloaderCurrentVersion() {
+   BOOTLOADER_CURRENT_VERSION="$("${HELPER}" bootloader-time)" || BOOTLOADER_CURRENT_VERSION=""
+}
+
+printBootloaderCurrentVersion() {
+   if [ -n "${BOOTLOADER_CURRENT_VERSION}" ]; then
+      echo "   CURRENT: $(day "${BOOTLOADER_CURRENT_VERSION}") (${BOOTLOADER_CURRENT_VERSION})"
+   else
+      echo "   CURRENT: unknown"
+   fi
+}
+
+# Gets one of Raspberry Pi's images, which on Linux come with a package. PiUtilities must not have them itself.
+# The list says how long the file is and what its hash is, as git has it.
+fetchImage() {
+   NAME="$1"
+   FOLDER="${FIRMWARE_ROOT}/${FIRMWARE_RELEASE_STATUS}"
+   HASH="$(plutil -extract "$2.sha" raw -o - "${TMP_DIR}/listing")" && SIZE="$(plutil -extract "$2.size" raw -o - "${TMP_DIR}/listing")" || return 1
+   [ "${SIZE}" = "${EEPROM_SIZE}" ] || return 1
+   echo "Downloading ${NAME} from Raspberry Pi" >&2
+   # -q: without the settings of whoever called sudo
+   curl -q -fsS --proto '=https' --max-time 120 --max-filesize "${EEPROM_SIZE}" -o "${TMP_DIR}/pieeprom.bin" "${SOURCE}/${FIRMWARE_RELEASE_STATUS}/${NAME}" || return 1
+   [ "$( (printf 'blob %s\0' "${SIZE}"; cat "${TMP_DIR}/pieeprom.bin") | shasum -a 1 | cut -c1-40)" = "${HASH}" ] || { warn "${NAME} came differently from what Raspberry Pi's list says. It is not used."; return 1; }
+   "${HELPER}" image-time "${TMP_DIR}/pieeprom.bin" > /dev/null || return 1
+   mkdir -p "${FOLDER}" && install -m 0644 "${TMP_DIR}/pieeprom.bin" "${FOLDER}/${NAME}"
+}
+
+# The newest image of the release, or the one of a day such as 2026-12-02. As apt does on Linux; without the network it says so and goes on with what is there.
+# GitHub answers 60 times in an hour for each address, so the list is kept for that long.
+HAS_NEWEST=""
+fetchImages() {
+   HAS_NEWEST=""
+   [ "$(id -u)" = "0" ] || return 0
+   tmpDir
+   LIST="${FIRMWARE_ROOT}/list-${FIRMWARE_RELEASE_STATUS}.json"
+   # Root's own file, and none from the future: a Pi whose clock has no battery starts behind the time, and would take an old list for a fresh one.
+   if [ -n "$(find "${LIST}" -type f -user root -mmin -60 2> /dev/null)" ] && ! [ "${LIST}" -nt "${TMP_DIR}" ]; then
+      cp "${LIST}" "${TMP_DIR}/listing"
+   elif curl -q -fsS --proto '=https' --max-time 20 -o "${TMP_DIR}/listing" "${LISTING}/${FIRMWARE_RELEASE_STATUS}" && plutil -extract 0.name raw -o - "${TMP_DIR}/listing" > /dev/null 2>&1; then
+      mkdir -p "${FIRMWARE_ROOT}" && install -m 0644 "${TMP_DIR}/listing" "${LIST}"
+   else
+      warn "WARNING: Raspberry Pi's list of images could not be read. Try again later."
+      return 0
+   fi
+   index=0
+   newest=""
+   while NAME="$(plutil -extract "${index}.name" raw -o - "${TMP_DIR}/listing" 2> /dev/null)"; do
+      case "${NAME}" in
+         pieeprom-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].bin)
+            if [ -n "$1" ]; then
+               if [ "${NAME}" = "pieeprom-$1.bin" ]; then newest="${NAME}"; found=${index}; fi
+            elif [ "$(printf '%s\n%s\n' "${newest}" "${NAME}" | LC_ALL=C sort | tail -n 1)" = "${NAME}" ]; then
+               newest="${NAME}"
+               found=${index}
+            fi
+            ;;
+      esac
+      index=$((index + 1))
+   done
+   [ -n "${newest}" ] || return 0
+   if [ -f "${FIRMWARE_ROOT}/${FIRMWARE_RELEASE_STATUS}/${newest}" ] || fetchImage "${newest}" "${found}"; then
+      HAS_NEWEST=1
+   else
+      warn "WARNING: ${newest} could not be fetched."
+   fi
+}
+
+images() {
+   [ -d "${FIRMWARE_ROOT}/${FIRMWARE_RELEASE_STATUS}" ] || return 0
+   find "${FIRMWARE_ROOT}/${FIRMWARE_RELEASE_STATUS}" -maxdepth 1 -type f -size "${EEPROM_SIZE}c" -name 'pieeprom-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].bin' | LC_ALL=C sort -r
+}
+
+BOOTLOADER_UPDATE_IMAGE=""
+BOOTLOADER_UPDATE_VERSION=0
+getBootloaderUpdateVersion() {
+   BOOTLOADER_UPDATE_VERSION=0
+   latest="$(images | head -n1)"
+   if [ -f "${latest}" ]; then
+      BOOTLOADER_UPDATE_VERSION="$("${HELPER}" image-time "${latest}")" || die "${latest} is not an image that this command knows"
+      BOOTLOADER_UPDATE_IMAGE="${latest}"
+   fi
+}
+
+# The image with this build time
+findImage() {
+   images | while read -r one; do
+      if [ "$("${HELPER}" image-time "${one}")" = "$1" ]; then
+         echo "${one}"
+         break
+      fi
+   done
+}
+
+checkDependencies() {
+   [ "$("${HELPER}" nonint get_pi_type)" = 5 ] || { echo "Device does not have a Raspberry Pi bootloader EEPROM (e.g. Pi 4 or Pi 5). Skipping bootloader update."; exit ${EXIT_SUCCESS}; }
+}
+
+confirmDowngrade() {
+   # Somebody has said yes to this version already, and it waits for the restart.
+   if isWaiting && [ "$("${HELPER}" image-time "${BOOTFS}/pieeprom.upd" 2> /dev/null)" = "${BOOTLOADER_UPDATE_VERSION}" ]; then
+      return 0
+   fi
+   if [ -n "${BOOTLOADER_CURRENT_VERSION}" ] && [ "${BOOTLOADER_UPDATE_VERSION}" -ge "${BOOTLOADER_CURRENT_VERSION}" ]; then
+      return 0
+   fi
+   if [ -n "${BOOTLOADER_CURRENT_VERSION}" ]; then
+      warn "   WARNING: Installing an older bootloader version."
+   else
+      warn "   WARNING: The current bootloader version is unknown so this may be a downgrade."
+   fi
+   warn
+   [ "${RPI_EEPROM_ALLOW_DOWNGRADE}" = 1 ] && return 0
+
+   # Callers such as rpi-eeprom-config redirect stdout so use the tty
+   if ! ( : < /dev/tty ) 2> /dev/null; then
+      die "Bootloader downgrade refused. Use -y or set RPI_EEPROM_ALLOW_DOWNGRADE=1 in ${DEFAULTS} to allow this."
+   fi
+   printf "Install bootloader of %s over the current version? [y/N] " "$(date -u -r "${BOOTLOADER_UPDATE_VERSION}" +%F)" > /dev/tty
+   read -r answer < /dev/tty || answer=
+   case "${answer}" in
+      [yY]|[yY][eE][sS]) ;;
+      *) die "Bootloader downgrade cancelled." ;;
+   esac
+}
+
+# Whether an update waits for the restart. The bootloader leaves the files where they are, so one from before this start has had its turn.
+isWaiting() {
+   findBootFS
+   isPlain pieeprom.upd && isPlain pieeprom.sig || return 1
+   written="$(sed -n 's/^ts: \([0-9][0-9]*\)$/\1/p' "${BOOTFS}/pieeprom.sig")"
+   started="$(sysctl -n kern.boottime | sed 's/^{ sec = \([0-9]*\).*/\1/')"
+   [ "${written:-0}" -gt "${started:-0}" ]
+}
+
+# Its settings, so that one change can follow another
+readWaiting() {
+   tmpDir
+   if ! isWaiting || ! "${HELPER}" image-config "${BOOTFS}/pieeprom.upd" > "${TMP_DIR}/waiting" 2> /dev/null; then
+      rm -f "${TMP_DIR}/waiting"
+      return 1
+   fi
+}
+
+prepareImage() {
+   tmpDir
+   # The settings can hold addresses.
+   mkdir -p "${FIRMWARE_BACKUP_DIR}" && chmod 700 "${FIRMWARE_BACKUP_DIR}"
+
+   # Without the settings nothing is written, unless the image brings its own.
+   if getBootloaderConfig > "${TMP_DIR}/config"; then
+      cp -f "${TMP_DIR}/config" "${FIRMWARE_BACKUP_DIR}/pieeprom-backup-$(date +%Y%m%d-%H%M%S).conf"
+   elif [ "${OVERWRITE_CONFIG}" = 0 ]; then
+      die "The settings of the bootloader could not be read, and would be lost. Nothing was changed."
+   fi
+   if [ "${OVERWRITE_CONFIG}" = 0 ]; then
+      KEEP="${TMP_DIR}/config"
+      if readWaiting; then
+         echo "The settings of the update that is waiting already are kept."
+         KEEP="${TMP_DIR}/waiting"
+      fi
+      "${CONFIG_TOOL}" --out "${TMP_DIR}/pieeprom.upd" --config "${KEEP}" --timestamp "$(date -u +%s)" "${BOOTLOADER_UPDATE_IMAGE}"
+   else
+      "${CONFIG_TOOL}" --out "${TMP_DIR}/pieeprom.upd" --timestamp "$(date -u +%s)" "${BOOTLOADER_UPDATE_IMAGE}"
+   fi || die "The new image could not be made. Nothing was changed."
+}
+
+applyRecoveryUpdate() {
+   getBootloaderCurrentVersion
+   BOOTLOADER_UPDATE_VERSION="$("${HELPER}" image-time "${BOOTLOADER_UPDATE_IMAGE}")" || die "\"${BOOTLOADER_UPDATE_IMAGE}\" is not an image that this command knows"
+   printBootloaderCurrentVersion
+   echo "    UPDATE: $(day "${BOOTLOADER_UPDATE_VERSION}") (${BOOTLOADER_UPDATE_VERSION})"
+
+   MIN_BOOT_VER="$("${HELPER}" min-boot-ver)"
+   image_boot_ver="$("${HELPER}" image-mfg-ver "${BOOTLOADER_UPDATE_IMAGE}")"
+   if [ "${MIN_BOOT_VER:-0}" -gt "${image_boot_ver:-0}" ]; then
+      warn "WARNING: Bootloader image version MFG_VER: ${image_boot_ver} is older than the board manufacture version (${MIN_BOOT_VER})."
+      die "ERROR: Update image is not supported by this device."
+   fi
+   confirmDowngrade
+
+   findBootFS
+   echo "    BOOTFS: ${PARTITION}"
+   prepareImage
+
+   if [ -s "${TMP_DIR}/config" ] && grep -q "^ENABLE_SELF_UPDATE=0" "${TMP_DIR}/config"; then
+      die "The bootloader's settings have ENABLE_SELF_UPDATE=0, so it does not take updates from a drive. Nothing was changed."
+   fi
+   if grep -q "^ *bootloader_update=0" "${BOOTFS}/config.txt"; then
+      die "config.txt has bootloader_update=0, so the bootloader does not take updates from a drive. Nothing was changed."
+   fi
+   # Both files and as much again
+   [ "$(df -k "${BOOTFS}" | awk 'END { print $4 }')" -gt 8192 ] || die "There is no room on ${BOOTFS}. Nothing was changed."
+
+   # A .sig file with the sha256 hash of the EEPROM image and the current timestamp guards against damage, and is not a security check.
+   { shasum -a 256 "${TMP_DIR}/pieeprom.upd" | cut -c1-64; echo "ts: $(date -u +%s)"; echo "target-soc: 2712"; } > "${TMP_DIR}/pieeprom.sig"
+   # The hash first: until the image has its name too, the two don't fit, and the bootloader takes neither.
+   if ! place "${TMP_DIR}/pieeprom.sig" pieeprom.sig "${TMP_DIR}/pieeprom.upd" pieeprom.upd; then
+      if remount && removeUpdates && remount && ! [ -e "${BOOTFS}/pieeprom.upd" ]; then
+         die "The update files could not be written to ${PARTITION}, or came back differently. They are gone again, also those of an update that was waiting. The bootloader stays as it is."
+      fi
+      die "The update files could not be written to ${PARTITION}, or came back differently, and could not be taken away. Before you restart, run \"sudo rpi-eeprom-update -r\"."
+   fi
+   echo "Using self-update"
+   echo ""
+   echo "EEPROM updates pending. Please reboot to apply the update."
+   echo "To cancel a pending update run \"sudo rpi-eeprom-update -r\"."
+}
+
+applyUpdate() {
+   [ "$(id -u)" = "0" ] || die "* Must be run as root - try 'sudo rpi-eeprom-update'"
+   applyRecoveryUpdate
+}
+
+removeUpdates() {
+   rm -f "${BOOTFS}/pieeprom.upd" "${BOOTFS}/pieeprom.sig" "${BOOTFS}/pieeprom.upd.new" "${BOOTFS}/pieeprom.sig.new"
+}
+
+removePreviousUpdates() {
+   findBootFS
+   removeUpdates && remount && ! [ -e "${BOOTFS}/pieeprom.upd" ] || die "Failed to remove previous update files"
+}
+
+printVersions() {
+   if [ "${ACTION_UPDATE_BOOTLOADER}" = 1 ]; then
+      echo "BOOTLOADER: update available"
+   elif [ -z "${HAS_NEWEST}" ]; then
+      echo "BOOTLOADER: it is not known whether there is a newer version$([ "$(id -u)" = "0" ] || echo ". With sudo it looks for one")"
+   else
+      echo "BOOTLOADER: up to date"
+   fi
+   printBootloaderCurrentVersion
+   if [ "${BOOTLOADER_UPDATE_VERSION}" = 0 ]; then
+      echo "    LATEST: unknown, there is no image on this Mac"
+   else
+      echo "    LATEST: $(day "${BOOTLOADER_UPDATE_VERSION}") (${BOOTLOADER_UPDATE_VERSION})"
+   fi
+   echo "   RELEASE: ${FIRMWARE_RELEASE_STATUS} (${FIRMWARE_ROOT}/${FIRMWARE_RELEASE_STATUS})"
+   echo "            Use raspi-config to change the release."
+}
+
+ACTION_UPDATE_BOOTLOADER=0
+lookupVersionInfo() {
+   fetchImages ""
+   getBootloaderCurrentVersion
+   getBootloaderUpdateVersion
+   ACTION_UPDATE_BOOTLOADER=0
+   if [ -z "${BOOTLOADER_CURRENT_VERSION}" ]; then
+      warn "Unable to determine the current bootloader version. Skipping bootloader update."
+      warn "Use rpi-eeprom-update -f to install a specific image."
+      warn
+      HAS_NEWEST=""
+      BOOTLOADER_UPDATE_IMAGE=""
+   elif [ "${BOOTLOADER_UPDATE_VERSION}" -gt "${BOOTLOADER_CURRENT_VERSION}" ]; then
+      ACTION_UPDATE_BOOTLOADER=1
+   else
+      BOOTLOADER_UPDATE_IMAGE=""
+   fi
+}
+
+checkAndApply() {
+   [ "$(id -u)" = "0" ] || die "* Must be run as root - try 'sudo rpi-eeprom-update -a'"
+   lookupVersionInfo
+   # As on Linux, what has had its turn is taken away.
+   isWaiting || removePreviousUpdates
+   if [ "${SILENT_UPDATE}" = 1 ] && [ "${ACTION_UPDATE_BOOTLOADER}" = 1 ] && [ "${FIRMWARE_RELEASE_STATUS}" = default ] &&
+      [ "${BOOTLOADER_CURRENT_VERSION}" -ge "${BOOTLOADER_AUTO_UPDATE_MIN_VERSION}" ]; then
+      echo "Skipping automatic bootloader upgrade. current ${BOOTLOADER_CURRENT_VERSION} >= min ${BOOTLOADER_AUTO_UPDATE_MIN_VERSION}"
+      echo ""
+      ACTION_UPDATE_BOOTLOADER=0
+   fi
+   if [ "${ACTION_UPDATE_BOOTLOADER}" = 1 ]; then
+      echo "*** PREPARING EEPROM UPDATES ***"
+      echo ""
+      printVersions
+      applyUpdate
+   else
+      printVersions
+      [ -n "${HAS_NEWEST}" ] || exit ${EXIT_FAILED}
+   fi
+}
+
+fileUpdate() {
+   [ -f "${BOOTLOADER_UPDATE_IMAGE}" ] || die "Bootloader image \"${BOOTLOADER_UPDATE_IMAGE}\" not found"
+   [ "$(id -u)" = "0" ] || die "* Must be run as root - try 'sudo rpi-eeprom-update'"
+   echo "*** CREATED UPDATE ${BOOTLOADER_UPDATE_IMAGE}  ***"
+   echo
+   applyUpdate
+}
+
+offerUpdatePrompt() {
+   [ -t 0 ] && [ -t 1 ] || return 1
+   [ -z "${MACHINE_OUTPUT}" ] || return 1
+   [ "$(id -u)" = "0" ] || return 1
+   if getBootloaderConfig | grep -q FREEZE_VERSION=1; then
+      return 1
+   fi
+   echo ""
+   echo "The update will be installed at the next reboot."
+   printf "Install the update now? [y/N] "
+   read -r answer || return 1
+   case "${answer}" in
+      [yY]|[yY][eE][sS]) return 0 ;;
+      *) return 1 ;;
+   esac
+}
+
+checkVersion() {
+   lookupVersionInfo
+   if [ "${ACTION_UPDATE_BOOTLOADER}" = 1 ]; then
+      echo "*** UPDATE AVAILABLE ***"
+      echo ""
+      echo "Run \"sudo rpi-eeprom-update -a\" to install this update without a prompt."
+      echo
+      echo "To configure the bootloader update policy run \"sudo raspi-config\""
+      echo ""
+      printVersions
+      if offerUpdatePrompt; then
+         echo ""
+         checkAndApply
+         exit ${EXIT_SUCCESS}
+      fi
+      write_status_info "EXIT_UPDATE_REQUIRED"
+      exit ${EXIT_UPDATE_REQUIRED}
+   elif [ -z "${HAS_NEWEST}" ]; then
+      printVersions
+      write_status_info "EXIT_FAILED"
+      exit ${EXIT_FAILED}
+   else
+      printVersions
+      write_status_info "EXIT_SUCCESS"
+      exit ${EXIT_SUCCESS}
+   fi
+}
+
+write_status_info() {
+   [ -z "${MACHINE_OUTPUT}" ] && return 0
+   if [ "${JSON_OUTPUT}" = "no" ]; then
+      cat > "${MACHINE_OUTPUT}" <<EOF
+EXITCODE="$1"
+BOOTLOADER_AUTO_UPDATE_MIN_VERSION=${BOOTLOADER_AUTO_UPDATE_MIN_VERSION}
+BOOTLOADER_CURRENT=${BOOTLOADER_CURRENT_VERSION:-0}
+BOOTLOADER_LATEST=${BOOTLOADER_UPDATE_VERSION:-0}
+VL805_CURRENT=""
+VL805_LATEST=""
+VL805_EEPROM="no"
+EOF
+   else
+      cat > "${MACHINE_OUTPUT}" <<EOF
+{
+  "EXITCODE": "$1",
+  "BOOTLOADER_AUTO_UPDATE_MIN_VERSION": ${BOOTLOADER_AUTO_UPDATE_MIN_VERSION},
+  "BOOTLOADER_CURRENT": ${BOOTLOADER_CURRENT_VERSION:-0},
+  "BOOTLOADER_LATEST": ${BOOTLOADER_UPDATE_VERSION:-0},
+  "VL805_CURRENT": "",
+  "VL805_LATEST": "",
+  "VL805_EEPROM": false
+}
+EOF
+   fi
+}
+
+usage() {
+cat <<EOF
+rpi-eeprom-update [options]... [FILE]
+
+Bootloader EEPROM update tool for the Raspberry Pi 5.
+
+It writes the EEPROM update image pieeprom.upd and its SHA256 hash, pieeprom.sig,
+to the partition that the Raspberry Pi starts from. At the next reboot the
+bootloader updates itself from them. The hash guards against file system
+corruption. This is not a security check.
+
+If the power fails during that update the EEPROM write may fail, and the
+Raspberry Pi may not start any more. Raspberry Pi Imager can make an SD card
+that restores the bootloader.
+
+A backup of the current EEPROM config file is written to
+${FIRMWARE_BACKUP_DIR}
+before applying the update. Unless the -d flag is specified, the current
+bootloader configuration is retained.
+
+With sudo the newest image is fetched from Raspberry Pi first. On Linux it comes
+with a package.
+
+Options:
+   -a Automatically install bootloader updates.
+   -A bootloader, the same as -a
+   -b Outputs the path that pending EEPROM updates will be written to, and mounts it.
+   -d Use the config of the image, and not the current one.
+   -f Install the given file instead of the latest applicable update
+      Ignores the FREEZE_VERSION flag in bootloader and is intended for manual
+      firmware updates.
+   -h Display help text and exit
+   -j Write status information using JSON notation (requires -m option)
+   -l Returns the full path to the latest available EEPROM image file.
+   -L The same for the version that runs now, or that waits for the reboot (macOS only).
+   -m Write status information to the given file when run without -a or -f
+   -P Outputs the config of a pending update, or nothing (macOS only).
+   -r Removes temporary EEPROM update files from the boot partition. This also
+      cancels a pending update.
+   -s Skips automatic upgrades for default releases if the current bootloader
+      release is newer than ${BOOTLOADER_AUTO_UPDATE_MIN_VERSION}
+   -y Install an older bootloader without confirmation
+      (RPI_EEPROM_ALLOW_DOWNGRADE=1). Does not bypass the MFG_VER check.
+
+${DEFAULTS} may have FIRMWARE_RELEASE_STATUS, "default" or
+"latest", and RPI_EEPROM_ALLOW_DOWNGRADE. It has to belong to root, with mode 644.
+EOF
+   exit ${EXIT_SUCCESS}
+}
+
+AUTO_UPDATE_BOOTLOADER=0
+SILENT_UPDATE=0
+MACHINE_OUTPUT=""
+JSON_OUTPUT="no"
+
+while getopts A:abdhilLf:m:jPu:rsy option; do
+   case "${option}" in
+   A) [ "${OPTARG}" = bootloader ] || die "Unknown update mode: ${OPTARG}"
+      AUTO_UPDATE_BOOTLOADER=1
+      ;;
+   a) AUTO_UPDATE_BOOTLOADER=1 ;;
+   b) # On Linux the partition is always mounted. Here it stays so for whoever asks.
+      knowStartPartition
+      [ -n "$(mountPoint)" ] || diskutil quiet mount "${PARTITION}" || die "${PARTITION} could not be mounted"
+      mountPoint
+      exit 0
+      ;;
+   d) OVERWRITE_CONFIG=1 ;;
+   f) BOOTLOADER_UPDATE_IMAGE="${OPTARG}" ;;
+   i) ;;
+   j) JSON_OUTPUT="yes" ;;
+   l) checkDependencies
+      [ -n "$(images)" ] || fetchImages ""
+      getBootloaderUpdateVersion
+      echo "${BOOTLOADER_UPDATE_IMAGE}"
+      exit 0
+      ;;
+   L) checkDependencies
+      # Settings go with the version that runs, or with the one that waits for the restart.
+      getBootloaderCurrentVersion
+      if [ "$(id -u)" = "0" ]; then
+         if isWaiting && waiting="$("${HELPER}" image-time "${BOOTFS}/pieeprom.upd" 2> /dev/null)"; then BOOTLOADER_CURRENT_VERSION="${waiting}"; fi
+      fi
+      [ -n "${BOOTLOADER_CURRENT_VERSION}" ] || die "Unable to determine the current bootloader version."
+      found_image="$(findImage "${BOOTLOADER_CURRENT_VERSION}")"
+      if [ -z "${found_image}" ]; then
+         for FIRMWARE_RELEASE_STATUS in "${FIRMWARE_RELEASE_STATUS}" default latest; do
+            fetchImages "$(date -u -r "${BOOTLOADER_CURRENT_VERSION}" +%F)"
+            found_image="$(findImage "${BOOTLOADER_CURRENT_VERSION}")"
+            [ -z "${found_image}" ] || break
+         done
+      fi
+      # Never another version in its place: whoever changes a setting has not asked for one.
+      [ -n "${found_image}" ] || die "There is no image of the bootloader's version of $(date -u -r "${BOOTLOADER_CURRENT_VERSION}" +%F) on this Mac, and Raspberry Pi has none. With \"sudo rpi-eeprom-update -a\" the newest one is installed, and then its settings can be changed."
+      echo "${found_image}"
+      exit 0
+      ;;
+   m) MACHINE_OUTPUT="${OPTARG}" ;;
+   P) if readWaiting; then cat "${TMP_DIR}/waiting"; fi
+      exit 0
+      ;;
+   h) usage ;;
+   r) [ "$(id -u)" = "0" ] || die "* Must be run as root - try 'sudo rpi-eeprom-update -r'"
+      echo "Removing temporary files from previous EEPROM update"
+      checkDependencies
+      removePreviousUpdates
+      exit 0
+      ;;
+   s) SILENT_UPDATE=1 ;;
+   u) die "There is no VL805 on a Raspberry Pi 5" ;;
+   y) RPI_EEPROM_ALLOW_DOWNGRADE=1 ;;
+   *) usage ;;
+   esac
+done
+
+checkDependencies
+if [ "${AUTO_UPDATE_BOOTLOADER}" = 1 ]; then
+   if getBootloaderConfig | grep FREEZE_VERSION=1; then
+      echo "EEPROM version is frozen. Skipping automatic update"
+      exit ${EXIT_EEPROM_FROZEN}
+   fi
+   checkAndApply
+elif [ -n "${BOOTLOADER_UPDATE_IMAGE}" ]; then
+   fileUpdate
+else
+   checkVersion
+fi

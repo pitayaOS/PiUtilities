@@ -45,7 +45,7 @@ public final class SimulatedBoard: BoardSource {
         public var setWiFiRestartError: BoardError?
         public var pcieLink: PCIeLink? = PCIeLink(generation: 3)
         /// As on a Pi 5.
-        public var bootloader: BootloaderReading? = BootloaderReading(config: "[all]\nBOOT_UART=1\nBOOT_ORDER=0xf461\nNET_INSTALL_AT_POWER_ON=1", isCut: false,
+        public var bootloader: BootloaderReading? = BootloaderReading(config: "[all]\nBOOT_UART=1\nBOOT_ORDER=0xf461\nNET_INSTALL_AT_POWER_ON=1", isCut: false, isOpen: true,
                                                                       version: "2026/12/02 07:14:07\nversion 8f766213c5769196abf8b8d03fc773c3c4b3ce1a (release)\ntimestamp 1796195647")
         public var startDrive: BootOrder.Step? = .nvme
         public var revision = BoardRevision(code: 0xd04171)
@@ -306,6 +306,8 @@ public final class SimulatedBoard: BoardSource {
         case .powerChannels: now.powerChannels.map(\.line).joined(separator: "\n")
         case .version: "2026/05/11 12:20:02 \nCopyright (c) 2012 Broadcom\nversion 66f33f7e (release) (embedded)"
         case .usbMaxCurrent: "usb_max_current_enable=\(now.usbMaxCurrent ? 1 : 0)"
+        case .bootloaderSettings: now.bootloader?.settings.text ?? ""
+        case .bootloaderVersion: now.bootloader?.version ?? ""
         }
     }
 }

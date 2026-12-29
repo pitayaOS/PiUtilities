@@ -257,13 +257,13 @@ public struct SystemBootMode: BootModeSource {
     }
 
     /// It will run as root. So nobody else may be able to put something in its place: not in the file, and not in a folder above it.
-    static func isSafe(_ path: String, owner: uid_t) -> Bool {
+    static func isSafe(_ path: String, owner: uid_t, isProgram: Bool = true) -> Bool {
         var url = URL(filePath: path)
         var isFile = true
         while true {
             var info = stat()
             guard lstat(url.path(percentEncoded: false), &info) == 0, info.st_uid == 0 || info.st_uid == owner, info.st_mode & 0o022 == 0,
-                  info.st_mode & S_IFMT == (isFile ? S_IFREG : S_IFDIR), info.st_mode & 0o100 != 0, !letsOthersWrite(url.path(percentEncoded: false)) else {
+                  info.st_mode & S_IFMT == (isFile ? S_IFREG : S_IFDIR), info.st_mode & 0o100 != 0 || isFile && !isProgram, !letsOthersWrite(url.path(percentEncoded: false)) else {
                 return false
             }
             guard url.pathComponents.count > 1 else {
