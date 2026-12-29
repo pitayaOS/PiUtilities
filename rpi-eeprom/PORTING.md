@@ -15,11 +15,11 @@ sudo rpi-eeprom-update -r         # change your mind before the restart
 
 | | |
 |---|---|
-| The images | Come from Raspberry Pi's repository, as there is no package. With `sudo`, `rpi-eeprom-update` looks for a newer one, in a list that it keeps for an hour. If it can't look, it says that it is not known whether there is one, with the exit status 2. A file that is not as their list says is not used |
+| The images | Come from Raspberry Pi's repository, as there is no package. They lie in `/usr/local/lib/firmware`, and are only used if nobody but root can change that folder and those above it. With `sudo`, `rpi-eeprom-update` looks for a newer one, in a list that it keeps for an hour. If it can't look, it says that it is not known whether there is one, with the exit status 2. A file that is not as their list says is not used |
 | Settings that can't be read whole | Then nothing is written, as the rest would be lost. Linux stops if it can't read them at all, but does not see that something is missing |
 | An update that waits for the restart | Its settings are kept when another one follows, and `-a` leaves it alone if there is no newer version. Linux starts again from what the bootloader has |
-| The start partition | Is looked for anew each time: the first EFI partition on the drive with macOS. If the Raspberry Pi started from another kind of drive, or if there is a second drive of the same kind, such as two USB drives, nothing is written |
-| Both files | Are written under other names, and get their own only after the partition was mounted anew and they were read from it. They stay there after the restart, until the next `-a` or `-r` |
+| The start partition | Is looked for anew each time: the EFI partition with a `config.txt` on the drive with macOS. If the Raspberry Pi started from another kind of drive, or if there is a second drive of the same kind, such as two USB drives, nothing is written |
+| Both files | Are written under other names, and get their own only after the partition was mounted anew and they were read from it. They stay there after the restart, until the next `-a` or `-r`. All of the settings are in them, and FAT has no owners: whoever can read the mounted partition can read them, as on Raspberry Pi OS |
 | `-b` | Mounts the partition, and leaves it mounted |
 | `-L`, `-P` | Only here: the image of the version that runs or waits, and the settings of an update that waits |
 | `-u`, `-i` | `-u` is an error, as there is no VL805. `-i` does nothing, as there is no package to check |

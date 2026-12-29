@@ -56,6 +56,8 @@ can_load_its_libraries() {
 
 if [ "${1:-}" != test ]; then
     data=build/ReleaseData
+    # Xcode doesn't always see that the parts inside the app have changed, and would leave the old ones there.
+    rm -rf "build/ReleaseData/Build/Products/Release/Pi Settings.app"
     quietly release -configuration Release build
     products="$data/Build/Products/Release"
     widgets="$products/Pi Settings.app/Contents/PlugIns/PiSettingsWidgets.appex"
@@ -87,6 +89,8 @@ if [ "${1:-}" != test ]; then
         "$products"/{vcgencmd,raspi-config-helper,pinctrl,i2cdetect,pigpiod}; do
         [ -s "$binary" ] || { echo "error: nothing to look at: $binary"; exit 1; }
         if LC_ALL=C grep -aqE 'IOPlatformSerialNumber|IOPlatformUUID|serial-number|gethostuuid|system_profiler' "$binary"; then echo "error: $binary asks for the board's serial number or hardware ID"; exit 1; fi
+        # The linker notes where each source file was, and whoever passes the program on would pass on their user name with it.
+        if LC_ALL=C grep -aqF -e "$HOME/" -e "$PWD/" "$binary"; then echo "error: $binary has the path of this folder in it"; exit 1; fi
     done
     # Without the declaration or its picture macOS shows an unknown Mac, and nobody would hear of it.
     contents="$products/Pi Settings.app/Contents"; declared=UTExportedTypeDeclarations:0
@@ -114,7 +118,10 @@ if [ "${1:-}" != test ]; then
     cp raspi-config/{LICENSE,PORTING.md} "$install/share/doc/raspi-config"
     cp rpi-eeprom/{LICENSE,PORTING.md} "$install/share/doc/rpi-eeprom"
     chmod 755 "$install"/bin/* "$install/libexec/PiUtilities/raspi-config-helper"
-    chmod 644 "$install/libexec/PiUtilities/start-partition.sh"
+    # The version of all the commands together, and in the second line the number of what Pi Settings may call: it grows only if something of that changes or goes.
+    grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' <(sed -n 1p raspi-config/VERSION) && grep -qE '^[1-9][0-9]*$' <(sed -n 2p raspi-config/VERSION) || { echo "error: raspi-config/VERSION has no version, or no number"; exit 1; }
+    cp raspi-config/VERSION "$install/libexec/PiUtilities/version"
+    chmod 644 "$install"/libexec/PiUtilities/{start-partition.sh,version}
     (cd build/install && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 > ../install.sha256)
     # The script and its helper have to agree on the place.
     for command in raspi-config rpi-eeprom-config rpi-eeprom-update; do
@@ -148,7 +155,26 @@ for index in "${!pythons[@]}"; do
         "${pythons[$index]}" -m unittest discover -s Python/tests > "build/logs/python-$index.log" 2>&1 &
     python_jobs+=($!)
 done
+# The commands of Raspberry Pi's, each run a shell with many stand-ins: slow, so one Python is enough, in parts by the alphabet.
+parts=(); part_jobs=()
+for python in /opt/homebrew/bin/python3 build/libraries/bin/python; do
+    if [ "${#pythons[@]}" -eq 0 ] || [ "${#parts[@]}" -gt 0 ] || ! "$python" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2> /dev/null; then continue; fi
+    parts=("raspi_config a-z" "rpi_eeprom a-n" "rpi_eeprom o-p" "rpi_eeprom q-t" "rpi_eeprom u-z")
+    for part in "${parts[@]}"; do
+        COMMANDS=1 PIHEADER_LIBRARY="$PWD/$products/libPiHeader.dylib" PYTHONDONTWRITEBYTECODE=1 perl -e 'alarm 120; exec @ARGV or die' \
+            "$python" -m unittest discover -s Python/tests -p "test_${part% *}.py" -k "*.test_[${part#* }]*" > "build/logs/${part/ /-}.log" 2>&1 &
+        part_jobs+=($!)
+    done
+done
 failed=0
+for index in "${!part_jobs[@]}"; do
+    log="build/logs/${parts[$index]/ /-}.log"
+    if wait "${part_jobs[$index]}" && grep -qE '^Ran [1-9][0-9]* tests?' "$log" && [[ "$(tail -1 "$log")" = OK* ]]; then
+        echo "${parts[$index]}: $(grep -E '^Ran ' "$log"), $(tail -1 "$log")"
+    else
+        echo "${parts[$index]}: FAILED, see $log"; grep -E '^(FAIL|ERROR):' "$log" | head -20 || true; failed=1
+    fi
+done
 for index in "${!python_jobs[@]}"; do
     log="build/logs/python-$index.log"
     if wait "${python_jobs[$index]}" && grep -qE '^Ran [1-9][0-9]* tests' "$log"; then

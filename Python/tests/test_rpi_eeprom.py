@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import plistlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,7 @@ HELPER = pathlib.Path(os.environ.get("PIHEADER_LIBRARY", HERE / "build/DerivedDa
 IMAGES = {day: THEIRS / f"firmware-2712/default/pieeprom-{day}.bin" for day in ("2026-11-16", "2026-11-29", "2026-12-02")}
 NOW = 1796195647                    # the build time of 2026-12-02
 SETTINGS = "[all]\nBOOT_UART=1\nBOOT_ORDER=0xf461\nNET_INSTALL_AT_POWER_ON=1\n"      # those of the simulated board
-HARMLESS = "sed grep awk cut tr cat cmp head tail printf df date sort find wc shasum plutil mkdir rmdir chmod sh sync".split()
+HARMLESS = "sed grep awk cut tr cat cmp dirname head tail printf df date sort find wc shasum plutil mkdir rmdir chmod sh sync".split()
 PROGRAM = r'''#!@PYTHON@ -IS
 import json, os, pathlib, shutil, subprocess, sys
 place = pathlib.Path("@PLACE@"); state = json.loads((place / "state.json").read_text()); name = os.path.basename(sys.argv[0]); words = sys.argv[1:]
@@ -33,8 +34,8 @@ def unmount():
     if state["damage"] and spoilt.is_file() and not spoilt.is_symlink(): data = bytearray(spoilt.read_bytes()); data[len(data) // 2] ^= 1; spoilt.write_bytes(data)
     end()
 if name == "id": end(state["uid"] + "\n")
-if name == "sysctl": end("{ sec = " + state["boot"] + ", usec = 5 } Tue\n")
-if name == "stat": end(state["owner"] + "\n")
+if name == "sysctl": end(state["boot"] + "\n")
+if name == "stat": end((state["owner"] if words[-1].endswith("/etc/rpi-eeprom-update") else state["folders"].get(os.path.basename(words[-1]), "0 755")) + "\n")
 if name == "helper":
     if words[:2] == ["nonint", "get_pi_type"]: end("5\n")
     if words[0] == "whiptail":
@@ -49,16 +50,16 @@ if name == "helper":
     os.execve("@HELPER@", ["helper"] + words, {**os.environ, "RASPI_CONFIG_SIMULATE": "1", "RASPI_CONFIG_SIMULATED_UPDATE": str(place / "bin/rpi-eeprom-update")})
 if name == "diskutil":
     mounted, words = place / "mounted", [one for one in words if one != "quiet"]
-    if words == ["info", "-plist", "disk0s2"]: end(plist({"MountPoint": mounted.read_text() if mounted.exists() else ""}))
+    if words[:2] == ["info", "-plist"] and words[2] in ("disk0s2", "disk0s4"): end(plist({"MountPoint": mounted.read_text() if mounted.exists() and (place / "which").read_text() == words[2] else ""}))
     if words[0] == "info": end((place / (words[2].strip("/") or "root")).with_suffix(".plist").read_text())
     if words[0] == "list": end((place / ("physical.plist" if words[-1] == "physical" else "list.plist")).read_text())
     if words[0] == "unmount" and mounted.exists() and not state["busy"]: unmount()
-    if words[0] == "mount" and words[-1] == "disk0s2" and not mounted.exists():
+    if words[0] == "mount" and words[-1] in ("disk0s2", "disk0s4") and not mounted.exists():
         count = place / "mounts.txt"; count.write_text(count.read_text() + "x" if count.exists() else "x")
         if state["mounts"] and len(count.read_text()) > state["mounts"]: end("", 1)
         target = pathlib.Path(words[words.index("-mountPoint") + 1]) if "-mountPoint" in words else place / "Volumes"
         if target.is_dir(): target.rmdir()
-        target.symlink_to(place / "firmware"); mounted.write_text(str(target)); end()
+        target.symlink_to(place / ("firmware" if words[-1] == "disk0s2" else "another")); mounted.write_text(str(target)); (place / "which").write_text(words[-1]); end()
     end("", 1)
 if name == "umount": unmount()
 if name in ("cp", "mv", "rm") and any(str(place / "firmware") in os.path.realpath(one) for one in words if one.startswith("/")):
@@ -86,13 +87,13 @@ if name == "curl":
 '''
 
 
-@unittest.skipUnless(sys.platform == "darwin" and sys.version_info >= (3, 10) and sys.prefix == sys.base_prefix and HELPER.exists() and IMAGES["2026-12-02"].exists(), "needs macOS, the built helper and Raspberry Pi's repository beside this one; one Python is enough")
+@unittest.skipUnless(sys.platform == "darwin" and os.environ.get("COMMANDS") and sys.version_info >= (3, 10) and HELPER.exists() and IMAGES["2026-12-02"].exists(), "needs macOS, the built helper and Raspberry Pi's repository beside this one; slow, so Tools/build.sh test runs it on its own, with COMMANDS=1")
 class EEPROMTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.place = pathlib.Path(folder.name).resolve()
-        for name in ("bin", "etc", "firmware", "images/default", "tmp"):
+        for name in ("bin", "etc", "firmware", "another", "images/default", "tmp"):
             (self.place / name).mkdir(parents=True)
         self.firmware, self.images = self.place / "firmware", self.place / "images/default"
         (self.firmware / "config.txt").write_text("kernel=macos.img\n")
@@ -108,10 +109,12 @@ class EEPROMTests(unittest.TestCase):
         (self.place / "bin/mktemp").chmod(0o755)
         for folder_, name in (("rpi-eeprom", "rpi-eeprom-config"), ("rpi-eeprom", "rpi-eeprom-update"), ("rpi-eeprom", "start-partition.sh"), ("raspi-config", "raspi-config")):
             text = (HERE / folder_ / name).read_text()
-            for old, new in (("PATH=/usr/bin:/bin:/usr/sbin:/sbin\n", "PATH=@/bin\n"), ("=/usr/local/bin/", "=@/bin/"), ("/usr/local/libexec/PiUtilities/raspi-config-helper", "@/bin/helper"), ("DEFAULTS=/etc/default", "DEFAULTS=@/etc"),
+            for old, new in (("PATH=/usr/bin:/bin:/usr/sbin:/sbin\n", "PATH=@/bin\n"), ("=/usr/local/bin/", "=@/bin/"), ("/usr/local/libexec/PiUtilities/raspi-config-helper", "@/bin/helper"), ("/etc/default", "@/etc"), ("/etc/sudoers.d", "@/etc"), ("NOTE=/var/db/", "NOTE=@/db/"), ("AUTOMATIC=/Library/Preferences/", "AUTOMATIC=@/"),
                              ("FIRMWARE_ROOT=/usr/local/lib/firmware/raspberrypi/bootloader-2712", "FIRMWARE_ROOT=@/images"), ("FIRMWARE_BACKUP_DIR=/usr/local/var", "FIRMWARE_BACKUP_DIR=@/var"), ("/dev/tty", "@/tty"), ("-user root", f"-user {os.getuid()}")):
                 text = text.replace(old, new.replace("@", str(self.place)))
-            self.assertNotIn("/usr/local/lib", text)
+            # Nothing of this Mac's own may be left in it, but for reading.
+            self.assertEqual([one for one in re.findall(r"(?<![\w@.~])/(?:etc|var|usr/local|Library|System)/[\w./-]+", re.sub(r"(?m)^\s*#.*$", "", text))
+                              if not one.startswith(("/System/Library/LaunchDaemons/", "/etc/localtime", "/var/db/timezone/zoneinfo/"))], [], name)
             (self.place / "bin" / name).write_text(text)
             (self.place / "bin" / name).chmod(0o755)
         self.plist("root", {"APFSPhysicalStores": [{"APFSPhysicalStore": "disk0s3"}]})
@@ -119,7 +122,7 @@ class EEPROMTests(unittest.TestCase):
         self.plist("physical", {"WholeDisks": ["disk0", "disk5"]})
         self.plist("disk5", {"BusProtocol": "USB"})
         self.partitions("Apple_KFS", "EFI", "Apple_APFS", "EFI")
-        self.state = {"uid": "0", "owner": "0 644", "mode": "6", "now": str(NOW), "min": "0", "boot": "1700000000", "net": None, "spoil": False, "busy": False, "mounts": 0, "damage": "", "breaks": "", "cut": 0, "answers": []}
+        self.state = {"uid": "0", "owner": "0 644", "mode": "6", "now": str(NOW), "min": "0", "boot": "FIRST-START", "net": None, "spoil": False, "busy": False, "mounts": 0, "damage": "", "breaks": "", "cut": 0, "answers": [], "folders": {}}
         self.have("2026-12-02")
 
     def plist(self, name, value):
@@ -204,7 +207,7 @@ class EEPROMTests(unittest.TestCase):
     def test_wrong_partition(self):
         """In each of these nothing may be written."""
         cases = {"started from a card": lambda: self.state.update(mode="1"), "not known from where": lambda: self.state.update(mode=""), "no EFI partition": lambda: self.partitions("Apple_KFS", "Apple_APFS"),
-                 "no config.txt": lambda: (self.firmware / "config.txt").unlink(), "another drive of this kind": lambda: self.plist("disk5", {"BusProtocol": "PCI-Express"}), "a link for config.txt": lambda: ((self.firmware / "config.txt").unlink(), (self.firmware / "config.txt").symlink_to("/etc/hosts")),
+                 "two of them with config.txt": lambda: (self.place / "another/config.txt").write_text("x"), "no config.txt": lambda: (self.firmware / "config.txt").unlink(), "another drive of this kind": lambda: self.plist("disk5", {"BusProtocol": "PCI-Express"}), "a link for config.txt": lambda: ((self.firmware / "config.txt").unlink(), (self.firmware / "config.txt").symlink_to("/etc/hosts")),
                  "macOS on two drives": lambda: self.plist("root", {"APFSPhysicalStores": [{"APFSPhysicalStore": "disk0s3"}, {"APFSPhysicalStore": "disk4s1"}]})}
         for name, change in cases.items():
             with self.subTest(name):
@@ -272,7 +275,7 @@ class EEPROMTests(unittest.TestCase):
         self.assertIn(text, [one.read_text() for one in self.left if one.is_file()], "the old one is still somewhere")
         for one in self.left:
             one.unlink() if one.is_file() else one.rmdir()
-        self.state.update(damage="", mounts=2)
+        self.state.update(damage="", mounts=4)
         status, _, error = change()
         self.assertEqual(status, 1)
         self.assertIn("DO NOT RESTART", error)
@@ -365,16 +368,53 @@ class EEPROMTests(unittest.TestCase):
                 self.state.update(state)
                 status, _, error = self.run_it("rpi-eeprom-update", "-f", str(IMAGES["2026-12-02"]))
                 self.assertEqual((status, self.on_drive()), (2, ["config.txt"]), error)
-                self.assertIn("The bootloader stays as it is", error)
                 if state.get("damage", "").endswith(".new"):
+                    self.assertIn("Nothing was changed there", error)
                     self.assertNotIn("\nmv ", self.calls)
+                else:
+                    self.assertIn("The bootloader stays as it is", error)
         self.state.update(damage="", breaks="", busy=True)
         (self.place / "mounted").write_text(str(self.place / "Volumes"))
+        (self.place / "which").write_text("disk0s2")
         (self.place / "Volumes").symlink_to(self.firmware)
         (self.place / "state.json").write_text(json.dumps(self.state))
         done = subprocess.run([str(self.place / "bin/rpi-eeprom-update"), "-f", str(IMAGES["2026-12-02"])], capture_output=True, text=True, env={"TMPDIR": str(self.place / "tmp")})
         self.assertIn("is in use", done.stderr)
         self.assertEqual(self.on_drive(), ["config.txt"])
+
+    def test_what_waited_still_does(self):
+        """The new files can't even be copied, or come back different: then the update from before is not touched."""
+        self.assertEqual(self.run_it("raspi-config", "nonint", "do_boot_order", "B2")[0], 0)
+        first = {one.name: one.read_bytes() for one in self.firmware.iterdir()}
+        for state in ({"damage": "pieeprom.upd.new"}, {"cut": 3}):
+            with self.subTest(state):
+                self.state.update(damage="", cut=0)
+                self.state.update(state)
+                status, _, error = self.run_it("raspi-config", "nonint", "do_power_off_on_halt", "B1")
+                self.assertNotEqual(status, 0)
+                self.assertIn("an update that was waiting still does", error)
+                self.assertEqual({one.name: one.read_bytes() for one in self.firmware.iterdir() if not one.name.endswith(".new")}, first)
+        self.state.update(damage="", cut=0)
+        self.assertEqual(self.run_it("raspi-config", "nonint", "do_power_off_on_halt", "B1")[0], 0)
+        self.assertEqual(self.settings_of(self.firmware / "pieeprom.upd"), SETTINGS.replace("0xf461", "0xf146") + "POWER_OFF_ON_HALT=1\nWAKE_ON_GPIO=0\n")
+
+    def test_macos_has_made_a_partition_too(self):
+        """The first EFI partition is empty, and the one of the Pi comes after it."""
+        (self.firmware / "config.txt").rename(self.place / "another/config.txt")
+        self.assertEqual(self.run_it("raspi-config", "nonint", "do_usb_current", "0")[0], 0)
+        self.assertEqual((self.place / "another/config.txt").read_text(), "kernel=macos.img\nusb_max_current_enable=1\n")
+        self.assertEqual(self.on_drive(), [])
+
+    def test_the_menu_says_why(self):
+        """No image of the version that runs is a question, and any other failure is said as it is."""
+        for state, words, asks in (({"now": "1700000000"}, "was not found", True), ({"mode": "1"}, "not clear which one it is", False)):
+            with self.subTest(words):
+                self.setUp()
+                self.state.update(state, answers=["6 x", "A5 Bootloader Version", "E2 Default", 0, 1, 1, 1])
+                self.run_it("raspi-config")
+                boxes = (self.place / "boxes.txt").read_text()
+                self.assertIn(words, boxes)
+                self.assertEqual("anyway?" in boxes, asks)
 
     def test_one_change_after_the_other(self):
         """The first must not be lost, whatever the second is."""
@@ -397,10 +437,29 @@ class EEPROMTests(unittest.TestCase):
         self.assertEqual(self.run_it("raspi-config", "nonint", "do_network_install_ui", "B2")[0], 0)
         self.assertIn(b"BUILD_TIMESTAMP=1794856791", (self.firmware / "pieeprom.upd").read_bytes())
 
+    def test_two_menus_before_one_restart(self):
+        """The start order, then the network install page: as on Linux, "on demand" takes the line out."""
+        for order in (("do_boot_order", "do_network_install_ui"), ("do_network_install_ui", "do_boot_order")):
+            with self.subTest(order):
+                self.assertEqual(self.run_it("rpi-eeprom-update", "-r")[0], 0)
+                for word in order:
+                    status, output, error = self.run_it("raspi-config", "nonint", word, "B2")
+                    self.assertEqual(status, 0, error)
+                    self.assertIn("CREATED UPDATE", output, "each of them writes, and shows it")
+                self.assertEqual(self.settings_of(self.firmware / "pieeprom.upd"), "[all]\nBOOT_UART=1\nBOOT_ORDER=0xf146\n")
+
+    def test_no_number_of_this_start(self):
+        """Then nothing is known to wait: an update of an earlier start would look the same."""
+        self.assertEqual(self.run_it("raspi-config", "nonint", "do_boot_order", "B1")[0], 0)
+        self.assertIn("0xf461", self.run_it("rpi-eeprom-update", "-P")[1])
+        self.state["boot"] = ""
+        self.assertEqual(self.run_it("raspi-config", "nonint", "do_boot_order", "B2")[0], 0)
+        self.assertEqual(self.run_it("rpi-eeprom-update", "-P")[:2], (0, ""))
+
     def test_no_image_of_this_version(self):
         self.state["now"] = "1700000000"
         status, output, error = self.run_it("rpi-eeprom-update", "-L")
-        self.assertEqual((status, output), (2, ""), "never the newest in its place")
+        self.assertEqual((status, output), (4, ""), "never the newest in its place")
         self.assertNotEqual(self.run_it("raspi-config", "nonint", "do_boot_order", "B2")[0], 0)
         self.assertEqual(self.on_drive(), ["config.txt"])
 
@@ -445,7 +504,7 @@ class EEPROMTests(unittest.TestCase):
         self.pending("0xf461")
         self.assertIn(b"VERSION:8f766213", (self.firmware / "pieeprom.upd").read_bytes())
         # After the restart
-        self.state["now"], self.state["boot"] = str(NOW), str(int(time.time()) + 5)
+        self.state["now"], self.state["boot"] = str(NOW), "SECOND-START"
         self.assertEqual(self.run_it("rpi-eeprom-update", "-P")[1], "", "it has had its turn")
         status, output, error = self.run_it("rpi-eeprom-update", "-a")
         self.assertEqual((status, self.on_drive()), (0, ["config.txt"]))
@@ -477,6 +536,29 @@ class EEPROMTests(unittest.TestCase):
         self.state["uid"] = "501"
         status, output, error = self.run_it("rpi-eeprom-update")
         self.assertEqual((status, "up to date" in output, "With sudo it looks" in output), (2, False, True))
+
+    def test_who_may_put_images_there(self):
+        for folders in ({"default": "501 755"}, {"images": "0 777"}, {"images": "0 775"}, {self.place.name: "501 755"}):
+            with self.subTest(folders):
+                self.state["folders"] = folders
+                for words in (["-l"], ["-a"], ["-f", str(IMAGES["2026-12-02"])]):
+                    status, output, error = self.run_it("rpi-eeprom-update", *words)
+                    self.assertEqual((status, output, self.on_drive()), (2, "", ["config.txt"]))
+                    self.assertIn("somebody else than root", error)
+        # An update that waits can be taken back all the same.
+        self.state["folders"] = {}
+        self.assertEqual(self.run_it("raspi-config", "nonint", "do_boot_order", "B1")[0], 0)
+        self.assertEqual(self.on_drive(), ["config.txt", "pieeprom.sig", "pieeprom.upd"])
+        self.state["folders"] = {"images": "0 777"}
+        self.assertEqual((self.run_it("rpi-eeprom-update", "-r")[0], self.on_drive()), (0, ["config.txt"]))
+        self.state["folders"] = {}
+        # One that doesn't begin at the top is refused, and not looked at for ever.
+        (self.place / "etc/rpi-eeprom-update").write_text("FIRMWARE_ROOT=images\n")
+        self.assertEqual(self.run_it("rpi-eeprom-update", "-l")[0], 2)
+        (self.place / "etc/rpi-eeprom-update").unlink()
+        self.images.rename(self.place / "real")
+        self.images.symlink_to(self.place / "real")
+        self.assertEqual(self.run_it("rpi-eeprom-update", "-l")[0], 2, "a link")
 
     def test_images_on_this_mac(self):
         self.have("2026-11-29")

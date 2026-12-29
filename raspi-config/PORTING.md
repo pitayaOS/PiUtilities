@@ -12,7 +12,9 @@
 | `do_change_pass` | macOS asks for the old password too, so that the login keychain gets the new one |
 | `do_autologin`, `do_boot_behaviour` | macOS asks for the password of the account when it switches the automatic login on |
 | `do_hostname` | It holds at once, without a restart |
+| `do_change_timezone` | Also switches off that macOS sets the time zone by the place, as it would take the chosen one back |
 | `do_blanking 0` | Ten minutes, as on Raspberry Pi OS, unless a time is set already |
+| `do_configure_keyboard`, `do_change_locale` | With `sudo` they hold for the whole Mac, as on Linux: for the login window, for new accounts, and for whoever is logged in. Before there is an account, for all that comes |
 | `do_configure_keyboard` | Takes the layout, such as `gb`, and chooses the one of macOS's for a PC keyboard, where macOS has one. Without it, as for `ch`, `dk` or `no`, the letters are right and some signs are on other keys than on Linux. macOS has no variants or models. The layouts of Apple's own keyboards are in System Settings, Keyboard |
 | `do_audio` | The number is that of macOS's outputs, which the menu lists |
 | `do_browser` | Takes the name of an installed browser, such as `safari` or `firefox`. macOS asks the person at the screen |

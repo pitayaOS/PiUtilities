@@ -44,6 +44,21 @@ as_user() {
   fi
 }
 
+# Whether that is a person. Before the first account it is root, or macOS's own helper for its setup.
+is_person() {
+  case "$USER" in "" | root | loginwindow | _*) return 1 ;; esac
+  id -u "$USER" > /dev/null 2>&1
+}
+
+# A setting that Linux has for the whole system. macOS has it for the system, which only root can change, and for each person.
+for_all() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$HELPER" "set-system-$1" "$2" || return 1
+    is_person || return 0
+  fi
+  as_user "$HELPER" "set-$1" "$2"
+}
+
 # A menu of what the helper lists, line by line: the word, a tab, and what it means. Prints the word.
 choose() {
   LIST="$(as_user "$HELPER" "$2")" || return 1
@@ -198,7 +213,9 @@ at any time, some of the options may have difficulties if
 you have heavily customised your installation.
 
 This is Raspberry Pi's raspi-config, changed for macOS by
-PiUtilities. It does not come from Raspberry Pi.\
+PiUtilities. It does not come from Raspberry Pi.
+
+Version: $(head -n 1 "${HELPER%/*}/version" 2> /dev/null || echo "not known")\
 " 20 70 1
   return 0
 }
@@ -283,6 +300,7 @@ do_blanking() {
 }
 
 do_change_pass() {
+  is_person || { not_here "Nobody is logged in, and this is a setting of a person"; return; }
   whiptail --msgbox "You will now be asked to enter a new password for the $USER user" 20 60 1
   # As the user, so that macOS asks for the old one and changes the password of the login keychain as well.
   as_user passwd &&
@@ -295,12 +313,12 @@ do_configure_keyboard() {
   else
     KEYMAP="$1"
   fi
-  as_user "$HELPER" set-keyboard "$KEYMAP"
+  for_all keyboard "$KEYMAP"
 }
 
 do_change_keyboard_rc_gui() {
   # model, layout, variant and options: macOS has only the layout
-  as_user "$HELPER" set-keyboard "$2"
+  for_all keyboard "$2"
 }
 
 do_change_locale() {
@@ -309,7 +327,7 @@ do_change_locale() {
   else
     LOCALE="$1"
   fi
-  as_user "$HELPER" set-locale "$LOCALE" && ASK_TO_REBOOT=1
+  for_all locale "$LOCALE" && ASK_TO_REBOOT=1
 }
 
 do_change_locale_rc_gui() { do_change_locale "$1"; }
@@ -329,6 +347,7 @@ set_timezone() {
   done
   return 1
 }
+AUTOMATIC=/Library/Preferences/com.apple.timezone.auto
 do_change_timezone() {
   if [ "$INTERACTIVE" = True ]; then
     TIMEZONE=$(choose "Select the time zone" timezones) || return 0
@@ -339,7 +358,16 @@ do_change_timezone() {
     return 1;
   fi
   OLD_TIMEZONE="$(timezone)"
-  set_timezone "$TIMEZONE" && return 0
+  if set_timezone "$TIMEZONE"; then
+    # "Set time zone automatically using your current location" would take it back one day. Whoever chooses a zone has chosen against that.
+    if [ "$(defaults read "$AUTOMATIC" Active 2> /dev/null)" = 1 ]; then
+      defaults write "$AUTOMATIC" Active -bool false && chmod 644 "$AUTOMATIC.plist" || {
+        echo "raspi-config: the time zone is $TIMEZONE now, but macOS goes on setting it by the place, and may change it" >&2
+        return 1
+      }
+    fi
+    return 0
+  fi
   # Never without any: the old one again, and by hand if macOS doesn't do it.
   if [ -n "$OLD_TIMEZONE" ] && [ "$(timezone)" != "$OLD_TIMEZONE" ] && ! set_timezone "$OLD_TIMEZONE"; then
     ln -sf "/var/db/timezone/zoneinfo/$OLD_TIMEZONE" /etc/localtime
@@ -567,6 +595,7 @@ do_fan() { not_here "macOS has no driver for a fan on a GPIO pin. The one on the
 get_browser() { as_user "$HELPER" get-browser; }
 
 do_browser() {
+  is_person || { not_here "Nobody is logged in, and this is a setting of a person"; return; }
   if [ "$INTERACTIVE" = True ]; then
     BROWSER=$(choose "Select Browser" browsers) || return 0
   else
@@ -695,9 +724,19 @@ has_eeprom_tools() {
 
 get_bootloader_filename() {
   # The image of the version that runs. Another one only if a person says so.
-  if ! FILNAME="$("$EEPROM_UPDATE" -L)"; then
+  WHY="$(mktemp)" || return 1
+  FILNAME="$("$EEPROM_UPDATE" -L 2> "$WHY")"
+  RET=$?
+  if [ $RET -ne 0 ] && [ "$INTERACTIVE" = True ] && [ $RET -ne 4 ]; then
+    whiptail --msgbox "$(cat "$WHY")" 20 70 1
+  else
+    cat "$WHY" >&2
+  fi
+  rm -f "$WHY"
+  if [ $RET -ne 0 ]; then
     FILNAME=none
-    if [ "$INTERACTIVE" = True ]; then
+    # 4: everything is right, but there is no image of this version
+    if [ "$INTERACTIVE" = True ] && [ $RET -eq 4 ]; then
       LATEST="$("$EEPROM_UPDATE" -l)"
       if [ -n "$LATEST" ] && whiptail --yesno "The image of the current EEPROM version was not found.\n\nInstall $(basename "$LATEST") anyway?" --defaultno 20 70 2; then
         FILNAME="$LATEST"
@@ -722,9 +761,12 @@ read_eeprom_config() {
 
 # Takes lines out of the bootloader's settings and puts one in: file, pattern, new lines
 change_lines() {
-  grep -v -E "$2" "$1" > "$1.new"
-  [ -z "$3" ] || printf '%s\n' "$3" >> "$1.new"
-  mv "$1.new" "$1"
+  # Some of the bootloader's settings are for root alone, so the new file has to be one of mktemp's, too.
+  CHANGED="$(mktemp)" || return 1
+  grep -v -E "$2" "$1" > "$CHANGED"
+  [ $? -le 1 ] || { rm -f "$CHANGED"; return 1; }
+  [ -z "$3" ] || printf '%s\n' "$3" >> "$CHANGED"
+  mv -f "$CHANGED" "$1"
 }
 
 apply_eeprom_config() {
@@ -758,7 +800,7 @@ do_network_install_ui() {
       *) return 1 ;;
     esac
     read_eeprom_config || return 1
-    change_lines "$EECFG" "^NET_INSTALL_AT_POWER_ON" "$LINES"
+    change_lines "$EECFG" "^NET_INSTALL_AT_POWER_ON" "$LINES" || return 1
     apply_eeprom_config
   fi
 }
@@ -788,7 +830,7 @@ WAKE_ON_GPIO=1" ;;
       *) return 1 ;;
     esac
     read_eeprom_config || return 1
-    change_lines "$EECFG" "^(POWER_OFF_ON_HALT|WAKE_ON_GPIO)" "$LINES"
+    change_lines "$EECFG" "^(POWER_OFF_ON_HALT|WAKE_ON_GPIO)" "$LINES" || return 1
     apply_eeprom_config
   fi
 }
@@ -813,9 +855,10 @@ do_boot_order() {
       *) return 1 ;;
     esac
     read_eeprom_config || return 1
-    change_lines "$EECFG" "^(SD_BOOT_MAX_RETRIES|NET_BOOT_MAX_RETRIES)" ""
+    change_lines "$EECFG" "^(SD_BOOT_MAX_RETRIES|NET_BOOT_MAX_RETRIES)" "" || return 1
     if grep -q "^BOOT_ORDER=" "$EECFG"; then
-      sed -e "s/^BOOT_ORDER=.*/BOOT_ORDER=${ORD}/" "$EECFG" > "$EECFG.new" && mv "$EECFG.new" "$EECFG"
+      CHANGED="$(mktemp)" || return 1
+      sed -e "s/^BOOT_ORDER=.*/BOOT_ORDER=${ORD}/" "$EECFG" > "$CHANGED" && mv -f "$CHANGED" "$EECFG" || return 1
     else
       printf '[all]\nBOOT_ORDER=%s\n' "$ORD" >> "$EECFG"
     fi
@@ -902,6 +945,7 @@ do_net_names() { not_here "macOS names its network interfaces by itself"; }
 do_update() { not_here "This tool comes with PiUtilities, and is updated with it"; }
 
 do_audio() {
+  is_person || { not_here "Nobody is logged in, and this is a setting of a person"; return; }
   if [ "$INTERACTIVE" = True ]; then
     AUDIO_OUT=$(choose "Choose the audio output" audio-outputs) || return 0
   else

@@ -237,15 +237,41 @@ enum BootloaderFacts {
             } catch {
                 return ToolResult(error: "ERROR: \((error as? EEPROMConfig.Failure)?.text ?? "")\n", status: 1)
             }
+        case "eeprom-change": return change(Array(words.dropFirst()), String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self), board)
         default: return nil
         }
     }
 
+    /// The settings with one change, for Pi Settings. Its errors say nothing of what is in them.
+    static func change(_ words: [String], _ text: String, _ board: any BoardSource) -> ToolResult {
+        func fails(_ why: String) -> ToolResult { ToolResult(error: "\(why)\n", status: 1) }
+        guard let change = BootloaderChange(words: words) else { return fails("This change is not known.") }
+        guard var identity = try? board.identity(), (try? board.complete(&identity)) != nil, let model = identity.revision?.model else { return fails("The firmware did not say which board this is.") }
+        let start = board.startRecord()
+        do throws(BootloaderChange.Refusal) {
+            return ToolResult(output: try change.applied(to: BootloaderSettings(text: text), on: .init(model: model, startDrive: start.drive, usesSecureBoot: start.usesSecureBoot)))
+        } catch {
+            return switch error {
+            case .alreadySo: ToolResult(output: text)
+            case .hiddenLine, .incomplete: fails("Not all of the bootloader's settings can be read, so they can't be changed without losing some.")
+            case .conditionalPart, .unclearLine, .limitedRetries, .notPlain, .noEffect: fails("The bootloader's settings are written in an unusual way. Change them in Terminal with: sudo rpi-eeprom-config --edit")
+            case .displayIsOff: fails("The bootloader's display is turned off, so nobody would see why this Raspberry Pi doesn't start.")
+            case .waitsForPowerButton: fails("This Raspberry Pi would stay off after a power failure until somebody presses its power button.")
+            case .secureBoot: fails("This Raspberry Pi uses secure boot, which needs signed settings.")
+            case .startDriveUnknown, .startDriveMissing: fails("It is not certain that this Raspberry Pi would still find the drive with macOS.")
+            case .tooLong: fails("The settings would be too long to be read back.")
+            }
+        }
+    }
+
     /// The bootloader's settings as the base for a change: whole, and with nothing hidden.
-    static func settings(_ board: any BoardSource) -> Result<String, EEPROMConfig.Failure> {
+    static func settings(_ board: any BoardSource, isRoot: Bool) -> Result<String, EEPROMConfig.Failure> {
         do {
-            let reading = try board.bootloader()
-            guard reading.isWhole else { return .failure(.init("the firmware or its driver did not hand over all of the bootloader's settings, so they can't be changed without losing some")) }
+            let reading = isRoot ? try board.openBootloaderSettings() : try board.bootloader()
+            guard reading.isWhole else {
+                return .failure(.init(!isRoot && reading.canBeChanged ? "some of the bootloader's settings are shown to root alone. Try: sudo rpi-eeprom-config"
+                    : "the firmware or its driver did not hand over all of the bootloader's settings, so they can't be changed without losing some"))
+            }
             return .success(reading.settings.text + "\n")
         } catch .unsupported {
             return .failure(.init("the driver BroadcomBCM2712Mailbox of this Mac cannot read the bootloader's settings yet"))

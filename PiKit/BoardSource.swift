@@ -40,6 +40,8 @@ public protocol BoardSource: Sendable {
 
     /// The bootloader's settings at the last start. `unsupported` as long as the driver has no question for them.
     func bootloader() throws(BoardError) -> BootloaderReading
+    /// The settings with nothing hidden, for root alone. **Never into a log or the message of an error**: they can hold addresses.
+    func openBootloaderSettings() throws(BoardError) -> BootloaderReading
 
     /// What the loader handed on of the start.
     func startRecord() -> StartRecord
@@ -49,4 +51,9 @@ public protocol BoardSource: Sendable {
 
     /// The external PCI Express connector's state, or `nil` while its driver has not told it. With nothing connected the driver is missing.
     func pcieLink() throws(BoardError) -> PCIeLink?
+}
+
+extension BoardSource {
+    /// Where nothing is hidden from anybody
+    public func openBootloaderSettings() throws(BoardError) -> BootloaderReading { try bootloader() }
 }

@@ -30,8 +30,8 @@ struct StartupPane: View {
         }
         if let bootloader = monitor.bootloader {
             let next = editor.next(bootloader), circumstances = BootloaderChange.Circumstances(model: model ?? .pi5, startDrive: monitor.startDrive, usesSecureBoot: monitor.usesSecureBoot)
-            // Without the commands, or with settings that aren't whole, it only shows.
-            let canChange = editor.isAvailable && bootloader.isWhole && model != nil
+            // Without the commands, or with settings that root can't read whole either, it only shows.
+            let canChange = editor.isAvailable && bootloader.canBeChanged && model != nil
             Section {
                 LabeledContent("Start from") {
                     Text(Wording.order(next)).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
@@ -62,6 +62,7 @@ struct StartupPane: View {
                 BootloaderProgress(editor: editor)
             } footer: {
                 Text(canChange ? "Changes take effect after a restart. Keep the power connected then: the bootloader updates itself, and if the power fails during that, your Raspberry Pi might not start any more."
+                     : editor.hasOtherCommands ? "These are the settings that were used when your Raspberry Pi last started. To change them here, install the version of the commands, such as raspi-config, that fits this version of Pi Settings."
                      : "These are the settings that were used when your Raspberry Pi last started. Pi Settings can't change them.").foregroundStyle(.secondary)
             }
             .task(id: bootloader) { editor.compare(with: bootloader) }

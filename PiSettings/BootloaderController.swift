@@ -21,7 +21,9 @@ final class BootloaderController {
     private(set) var failure: String?
     private(set) var check: Check?
 
-    var isAvailable: Bool { editor.isAvailable }
+    var isAvailable: Bool { editor.isAvailable && !editor.hasOtherCommands }
+    /// Then nothing can be changed here, and the page says why.
+    var hasOtherCommands: Bool { editor.hasOtherCommands }
     /// Something waits for the restart. What is shown is still the old.
     var isWaiting: Bool { request != nil && outcome == .waiting }
 
@@ -74,14 +76,14 @@ final class BootloaderController {
             return
         }
         failure = nil
-        // Settings are written as a whole, so what isn't known would be lost.
-        guard reading.isWhole else {
+        // Settings are written as a whole, so what nobody can read would be lost. Root reads them anew, also what is hidden here.
+        guard reading.canBeChanged else {
             failure = String(localized: "Pi Settings can't read all of the bootloader's settings, so it can't change one without losing others.")
             return
         }
         let text: String
         do throws(BootloaderChange.Refusal) {
-            text = try change.applied(to: next(reading).settings, on: pi)
+            text = try change.applied(to: next(reading).settings, on: pi, isFiltered: !reading.isWhole)
         } catch {
             if error != .alreadySo { failure = Wording.text(error) }
             return
@@ -91,7 +93,7 @@ final class BootloaderController {
             await cancel()
             return
         }
-        await work(BootloaderRequest(settings: text, oldSettings: reading.settings.text, oldVersion: reading.date, started: started)) { [editor] () throws(BootModeError) in try editor.apply(settings: text) }
+        await work(BootloaderRequest(settings: text, oldSettings: reading.settings.text, oldVersion: reading.date, started: started)) { [editor] () throws(BootModeError) in try editor.apply(change) }
     }
 
     func update(to version: String, from reading: BootloaderReading) async {

@@ -13,7 +13,7 @@ import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "raspi-config/raspi-config"
 HARMLESS = "sed grep awk cut tr expr mktemp cat mv rm head tail paste printf id ps tput dirname basename mkdir chmod plutil cp cmp rmdir sleep sh true".split()
-STANDS_IN = "launchctl sudo passwd diskutil pmset scutil systemsetup networksetup sysadminctl shutdown visudo install readlink ln route sync sysctl stat sw_vers rpi-eeprom-config rpi-eeprom-update".split()
+STANDS_IN = "launchctl sudo passwd diskutil pmset scutil systemsetup networksetup sysadminctl shutdown visudo install readlink ln defaults route sync sysctl stat sw_vers rpi-eeprom-config rpi-eeprom-update".split()
 PROGRAM = r'''#!@PYTHON@ -IS
 import json, os, pathlib, subprocess, sys
 file = pathlib.Path(os.environ["STAND_INS"]); state = json.loads(file.read_text()); name = os.path.basename(sys.argv[0]); words = sys.argv[1:]
@@ -30,7 +30,7 @@ if name == "launchctl" and words[0] == "asuser": file.write_text(json.dumps(stat
 if name == "sudo" and words[:1] == ["-H"]: file.write_text(json.dumps(state)); sys.exit(subprocess.run(words[3:]).returncode)
 if name == "id" : end(("0" if words == ["-u"] else "501" if words[0] == "-u" else "root") + "\n")
 state["calls"].append([name] + words)
-if name == "rpi-eeprom-config" and words[:1] == ["--apply"]: state["applied"] = pathlib.Path(words[1]).read_text()
+if name == "rpi-eeprom-config" and words[:1] == ["--apply"]: state["applied"] = pathlib.Path(words[1]).read_text(); state["rights"] = pathlib.Path(words[1]).stat().st_mode & 0o777
 if name == "install": state["installed"] = pathlib.Path(words[-2]).read_text()
 if name in ("systemsetup", "readlink", "ln") and "zone" in state:
     # macOS's link: `spoils` says what becomes of it with each setting, one after the other: right, gone, or the old one
@@ -44,7 +44,7 @@ end(said) if isinstance(said, str) else end(said[0], said[1])
 '''
 
 
-@unittest.skipUnless(sys.platform == "darwin" and sys.version_info >= (3, 10) and sys.prefix == sys.base_prefix, "the script is for macOS; one Python is enough")
+@unittest.skipUnless(sys.platform == "darwin" and os.environ.get("COMMANDS") and sys.version_info >= (3, 10), "slow, so Tools/build.sh test runs it on its own, with COMMANDS=1; the script is for macOS")
 class RaspiConfigTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -63,7 +63,7 @@ class RaspiConfigTests(unittest.TestCase):
             (self.place / "bin" / name).symlink_to(program)
         (self.place / "bin/start-partition.sh").write_text((SCRIPT.parents[1] / "rpi-eeprom/start-partition.sh").read_text())
         text = SCRIPT.read_text()
-        for old, new in (("PATH=/usr/bin:/bin:/usr/sbin:/sbin\n", f"PATH={folder.name}/bin\n"), ("EEPROM_CONFIG=/usr/local/bin/", f"EEPROM_CONFIG={folder.name}/bin/"), ("EEPROM_UPDATE=/usr/local/bin/", f"EEPROM_UPDATE={folder.name}/bin/"), ("HELPER=/usr/local/libexec/PiUtilities/raspi-config-helper\n", f"HELPER={folder.name}/bin/helper\n")):
+        for old, new in (("PATH=/usr/bin:/bin:/usr/sbin:/sbin\n", f"PATH={folder.name}/bin\n"), ("EEPROM_CONFIG=/usr/local/bin/", f"EEPROM_CONFIG={folder.name}/bin/"), ("EEPROM_UPDATE=/usr/local/bin/", f"EEPROM_UPDATE={folder.name}/bin/"), ("AUTOMATIC=/Library/Preferences/", f"AUTOMATIC={folder.name}/"), ("HELPER=/usr/local/libexec/PiUtilities/raspi-config-helper\n", f"HELPER={folder.name}/bin/helper\n")):
             self.assertEqual(text.count(old), 1)
             text = text.replace(old, new)
         for name in ("sudoers.d", "default"):
@@ -71,7 +71,7 @@ class RaspiConfigTests(unittest.TestCase):
         self.script = self.place / "raspi-config"
         self.script.write_text(text)
 
-    def go(self, *words, answers=(), knows=None, says=None, lists=None, **more):
+    def go(self, *words, answers=(), knows=None, says=None, lists=None, person="pi.berry", **more):
         """One run with a state of its own, so that several can go at once: its exit status, its state, its output and its errors."""
         state = {"boxes": [], "calls": [], "answers": list(answers), "lists": lists or {}, "says": {"sysctl -n hw.memsize": "17179869184\n", **(says or {})},
                  "knows": {"is_pi": 0, "is_pifive": 0, "get_ssh": "1", "get_vnc": "1", "get_hostname": "raspberrypi", "get_boot_cli": "1", "get_autologin": "1", "get_autologin_desktop": "1",
@@ -79,7 +79,7 @@ class RaspiConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as own:
             file = pathlib.Path(own, "state.json")
             file.write_text(json.dumps(state))
-            done = subprocess.run(["/bin/sh", str(self.script), *words], capture_output=True, text=True, stdin=subprocess.DEVNULL, env={"SUDO_USER": "pi.berry", "TMPDIR": own, "TERM": "vt100", "STAND_INS": str(file)}, timeout=60)
+            done = subprocess.run(["/bin/sh", str(self.script), *words], capture_output=True, text=True, stdin=subprocess.DEVNULL, env={**({"SUDO_USER": person} if person else {}), "TMPDIR": own, "TERM": "vt100", "STAND_INS": str(file)}, timeout=60)
             return done.returncode, json.loads(file.read_text()), done.stdout, done.stderr
 
     def run_it(self, *words, **more):
@@ -136,6 +136,17 @@ class RaspiConfigTests(unittest.TestCase):
                 self.assertEqual("It is Europe/Paris" in self.error, status == 1)
         self.assertEqual((self.nonint("do_change_timezone", "Asia/Tokyo", zone="", spoils=["gone"] * 3), self.state["zone"]), (1, ""), "there was none before")
         self.assertIn("not set", self.error)
+        # macOS sets it by the place: off, but only if the chosen one is in force.
+        automatic = self.place / "com.apple.timezone.auto"
+        (self.place / "com.apple.timezone.auto.plist").write_text("")
+        for active, spoils, written in (("1", [], True), ("0", [], False), ("1", ["old"] * 3, False)):
+            self.nonint("do_change_timezone", "Asia/Tokyo", zone="Europe/Paris", spoils=list(spoils), says={f"defaults read {automatic} Active": active + "\n"})
+            self.assertEqual(f"defaults write {automatic} Active -bool false" in self.calls, written, (active, spoils))
+        refused = {f"defaults read {automatic} Active": "1\n", f"defaults write {automatic} Active -bool false": ["", 1]}
+        self.assertEqual((self.nonint("do_change_timezone", "Asia/Tokyo", zone="Europe/Paris", spoils=[], says=refused), self.state["zone"]), (1, "Asia/Tokyo"))
+        self.assertIn("goes on setting it by the place", self.error)
+        self.nonint("do_change_timezone", "Asia/Tokyo", zone="", spoils=["gone"] * 3)
+        self.assertIn("not set", self.error)
 
     def test_wifi(self):
         self.assertEqual(self.nonint("do_wifi_ssid_passphrase", "My $Net * ", "p'a \"s s"), 0)
@@ -186,6 +197,7 @@ class RaspiConfigTests(unittest.TestCase):
             with self.subTest(words):
                 self.assertEqual((self.nonint(*words, says=says), self.state["applied"]), (0, applied))
                 self.assertTrue(self.calls[-1].endswith(" /images/pieeprom-2026-12-02.bin"))
+                self.assertEqual(self.state["rights"], 0o600, "some of the settings are for root alone")
         self.assertEqual(self.nonint("do_boot_order", "B1", says={**says, "rpi-eeprom-config": ["", 1]}), 1, "nothing is written without the old settings")
         self.assertNotIn("applied", self.state)
         self.assertEqual(self.nonint("do_boot_order", "B9", says=says), 1)
@@ -198,7 +210,7 @@ class RaspiConfigTests(unittest.TestCase):
             self.assertIn("rpi-eeprom-config --edit", self.error)
             self.assertNotIn("applied", self.state)
         # No image of this version: a script gets an error, and a person is asked.
-        gone = {**says, "rpi-eeprom-update -L": ["", 2], "rpi-eeprom-update -l": "/images/pieeprom-new.bin\n"}
+        gone = {**says, "rpi-eeprom-update -L": ["", 4], "rpi-eeprom-update -l": "/images/pieeprom-new.bin\n"}
         self.assertEqual(self.nonint("do_boot_order", "B1", says=gone), 1)
         self.assertNotIn("applied", self.state)
         for answer, applies in ((1, False), (0, True)):
@@ -226,6 +238,32 @@ class RaspiConfigTests(unittest.TestCase):
             says = {"diskutil info /": "   Part of Whole:  disk3\n", "diskutil apfs resizeContainer disk3 limits -plist": limits % most}
             self.assertEqual((self.nonint("get_can_expand", says=says), self.output), (0, answer))
         self.assertEqual((self.nonint("get_can_expand", says={"diskutil": ["", 1]}), self.output), (0, "1\n"))
+
+    def test_about(self):
+        for version in ("1.2.3\n7\n", None):
+            if version:
+                (self.place / "bin/version").write_text(version)
+            else:
+                (self.place / "bin/version").unlink()
+            self.run_it(answers=["9 About raspi-config", 1])
+            box = next(" ".join(one) for one in self.state["boxes"] if "straightforward way" in " ".join(one))
+            self.assertIn("Version: 1.2.3" if version else "Version: not known", box)
+            self.assertNotIn("7", box.split("Version:")[1].split(" 20 70")[0])
+
+    def test_for_the_whole_mac(self):
+        """As on Linux: for the system, and for whoever is logged in. Before the first account a daemon of root's calls it."""
+        for word, value, name in (("do_configure_keyboard", "gb", "keyboard"), ("do_change_locale", "en_GB.UTF-8", "locale")):
+            self.assertEqual((self.nonint(word, value), self.calls), (0, [f"helper set-system-{name} {value}", f"helper set-{name} {value}"]))
+            for nobody in ("root", "_mbsetupuser", "loginwindow", ""):
+                with self.subTest(nobody):
+                    says = {"stat": nobody + "\n"}
+                    self.assertEqual(self.nonint(word, value, person=None, says=says), 0, self.error)
+                    self.assertEqual([one for one in self.calls if one.startswith("helper")], [f"helper set-system-{name} {value}"])
+            self.assertEqual(self.nonint(word, "xx", says={f"helper set-system-{name} xx": ["", 1]}), 1)
+            self.assertEqual(len(self.calls), 1, "nothing for the person either")
+        for words in (["do_audio", "0"], ["do_browser", "safari"], ["do_change_pass"]):
+            self.assertEqual(self.nonint(*words, person=None, says={"stat": "root\n"}), 69)
+            self.assertIn("Nobody is logged in", self.error)
 
     def test_every_item_of_the_menu(self):
         """Each one opens, does nothing when it is left, and brings the menu back."""

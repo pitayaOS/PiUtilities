@@ -20,6 +20,8 @@ private final class PretendedDriver: MailboxDriver {
         var refusal: String?
         /// Of `kMailboxReadWhole`, or `nil` for a driver that does not have it.
         var flags: UInt64?
+        /// Of `kMailboxReadOpen`
+        var knowsOpen = false, isRoot = false, openFlags: UInt64 = 0
         var board: [UInt64] = [0xd04171, 5000]
         var open: Set<io_connect_t> = []
         /// Connections of a driver that has ended.
@@ -76,6 +78,13 @@ private final class PretendedDriver: MailboxDriver {
                 guard let flags = state.flags else { return kIOReturnUnsupported }       // a driver from before it
                 answer.numbers = [state.refusal == nil ? 0 : UInt64(UInt32(bitPattern: -1)), 12, flags]
                 answer.bytes = Array((state.refusal ?? (input[0] == UInt64(kMailboxBootloaderConfig) ? "[all]\nBOOT_ORDER=0xf416" : "2026/12/02 07:14:07\nversion 8f766213 (release)\ntimestamp 1796195647")).utf8)
+            case kMailboxReadOpen where input.count == 1 && answer.numbers.count == 3 && answer.bytes.count == kMailboxTextLimit:
+                guard state.knowsOpen else { return kIOReturnUnsupported }
+                guard state.isRoot else { return kIOReturnNotPrivileged }
+                guard [kMailboxBootloaderConfig, kMailboxBootloaderVersion].contains(Int(input[0])) else { return kIOReturnBadArgument }
+                // With an error of the firmware's the flags are 0 all the same.
+                answer.numbers = [state.refusal == nil ? 0 : UInt64(UInt32(bitPattern: -1)), 12, state.refusal == nil ? state.openFlags : 0]
+                answer.bytes = Array((state.refusal ?? "# mine\nTFTP_IP=192.0.2.1\nBOOT_ORDER=0xf416").utf8)
             case kMailboxBoard where input.isEmpty && answer.numbers.count == 2 && answer.bytes.isEmpty:
                 answer.numbers = state.board
             default:
@@ -110,6 +119,37 @@ struct MailboxTests {
         }
         driver.state.withLock { $0.refusal = "error=1" }
         #expect(throws: BoardError.unsupported("error=1")) { try board.bootloader() }
+        let faults = driver.state.withLock { $0.faults }
+        #expect(faults.isEmpty)
+    }
+
+    /// What is hidden from everybody else, for root alone, and what an older driver makes of it.
+    @Test func openSettings() throws {
+        let driver = PretendedDriver(), board = SystemBoard(model: "RaspberryPi5,1", mailbox: Mailbox(driver: driver))
+        driver.state.withLock { $0.flags = 2 }
+        let old = try board.openBootloaderSettings()
+        let shown = try board.bootloader()
+        #expect(!old.isWhole && old == shown && !old.canBeChanged, "a driver without the call")
+
+        driver.state.withLock { $0.knowsOpen = true }
+        #expect(throws: BoardError.notPermitted) { try board.openBootloaderSettings() }
+        let filtered = try board.bootloader()
+        #expect(filtered.canBeChanged && !filtered.isWhole, "root could")
+        driver.state.withLock { $0.flags = 3 }
+        let cut = try board.bootloader()
+        #expect(!cut.canBeChanged, "cut for root as well")
+
+        driver.state.withLock { ($0.isRoot, $0.flags) = (true, 2) }
+        let open = try board.openBootloaderSettings()
+        #expect(open.isWhole && open.settings.text == "# mine\nTFTP_IP=192.0.2.1\nBOOT_ORDER=0xf416")
+        let byRoot = try board.bootloader()
+        #expect(byRoot.canBeChanged && !byRoot.isWhole)
+        driver.state.withLock { $0.openFlags = 1 }
+        let long = try board.openBootloaderSettings()
+        #expect(!long.isWhole)
+        // The flags are 0, and still it is not the settings.
+        driver.state.withLock { ($0.refusal, $0.openFlags) = ("error=1 error_msg=\"Command not registered\"", 0) }
+        #expect(throws: BoardError.self) { try board.openBootloaderSettings() }
         let faults = driver.state.withLock { $0.faults }
         #expect(faults.isEmpty)
     }

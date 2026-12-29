@@ -13,9 +13,9 @@ WAS_MOUNTED=""
 
 plist() { printf %s "${PLIST}" | plutil -extract "$1" raw -o - - 2> /dev/null; }
 
-# Not by its name: a card or a stick can have one with the same name. It is the first EFI partition of the drive with macOS, if the bootloader started from
-# that kind of drive, and if there is no other drive of that kind which it could have been.
-findStartPartition() {
+# Not by its name: a card or a stick can have one with the same name. It is an EFI partition of the drive with macOS, if the bootloader started from that kind of
+# drive, and if there is no other drive of that kind which it could have been. There can be a second one that macOS has made, so all of them are given.
+findStartPartitions() {
    PLIST="$(diskutil info -plist /)" || return 1
    STORE="$(plist APFSPhysicalStores.0.APFSPhysicalStore)" || return 1
    # A second store would be another drive.
@@ -41,18 +41,32 @@ findStartPartition() {
    PLIST="$(diskutil list -plist "${DRIVE}")" || return 1
    index=0
    while CONTENT="$(plist "AllDisksAndPartitions.0.Partitions.${index}.Content")"; do
-      if [ "${CONTENT}" = EFI ]; then
-         plist "AllDisksAndPartitions.0.Partitions.${index}.DeviceIdentifier"
-         return
-      fi
+      [ "${CONTENT}" != EFI ] || plist "AllDisksAndPartitions.0.Partitions.${index}.DeviceIdentifier"
       index=$((index + 1))
    done
-   return 1
 }
 
+# The one of them that has a config.txt. More than one, and it is not clear.
 knowStartPartition() {
-   [ -n "${PARTITION}" ] || PARTITION="$(findStartPartition)" && [ -n "${PARTITION}" ] ||
-      die "The partition that this Raspberry Pi started from was not found, or it is not clear which one it is. Nothing was changed."
+   [ -z "${PARTITION}" ] || return 0
+   FOUND="$(findStartPartitions)" && [ -n "${FOUND}" ] || notClear
+   if [ "$(printf '%s\n' "${FOUND}" | wc -l)" -gt 1 ]; then
+      [ "$(id -u)" = "0" ] || die "* Must be run as root"
+      WITH_CONFIG=""
+      for PARTITION in ${FOUND}; do
+         openPartition
+         ! isPlain config.txt || WITH_CONFIG="${WITH_CONFIG}${WITH_CONFIG:+ }${PARTITION}"
+         releaseBootFS
+      done
+      PARTITION=""
+      case "${WITH_CONFIG}" in "" | *" "*) notClear ;; esac
+      FOUND="${WITH_CONFIG}"
+   fi
+   PARTITION="${FOUND}"
+}
+
+notClear() {
+   die "The partition that this Raspberry Pi started from was not found, or it is not clear which one it is. Nothing was changed."
 }
 
 mountPoint() {
@@ -63,6 +77,11 @@ findBootFS() {
    [ -z "${BOOTFS}" ] || return 0
    [ "$(id -u)" = "0" ] || die "* Must be run as root"
    knowStartPartition
+   openPartition
+   isPlain config.txt || die "${PARTITION} has no config.txt, so it is not the partition that this Raspberry Pi starts from. Nothing was changed."
+}
+
+openPartition() {
    if [ -n "$(mountPoint)" ]; then
       diskutil quiet unmount "${PARTITION}" || die "${PARTITION} is in use. Close what has files open there, and try again. Nothing was changed."
       WAS_MOUNTED=1
@@ -70,7 +89,6 @@ findBootFS() {
    BOOTFS="$(mktemp -d)" || die "There is no place to mount ${PARTITION}. Nothing was changed."
    chmod 700 "${BOOTFS}"
    diskutil quiet mount nobrowse -mountPoint "${BOOTFS}" "${PARTITION}" || die "${PARTITION} could not be mounted. Nothing was changed."
-   isPlain config.txt || die "${PARTITION} has no config.txt, so it is not the partition that this Raspberry Pi starts from. Nothing was changed."
 }
 
 releaseBootFS() {
@@ -102,6 +120,8 @@ place() {
    trap '' INT TERM HUP
    SAVED="$(mktemp)" || return 1
    STATUS=1
+   # Whether one of them has got its name: until then everything is as it was.
+   HAS_BEGUN=""
    placeAll "$@" && STATUS=0
    rm -f "${SAVED}"
    return ${STATUS}
@@ -118,6 +138,7 @@ placeAll() {
    while read -r from name; do
       isSame "${from}" "${name}.new" || { removeNew; return 1; }
    done < "${SAVED}"
+   HAS_BEGUN=1
    while read -r from name; do
       mv -f "${BOOTFS}/${name}.new" "${BOOTFS}/${name}" || return 1
    done < "${SAVED}"

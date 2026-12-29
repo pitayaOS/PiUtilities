@@ -22,11 +22,12 @@ struct BootloaderControllerTests {
         let wanted = settings.replacing("0xf461", with: "0xf416") + "\n"
         var controller = open()
         await controller.change(try order(.nvme, .sdCard, .usbDrive), of: reading(), on: pi)
-        #expect(editor.calls == [wanted] && controller.isWaiting && !controller.isLocked && controller.next(reading()).order == BootOrder(code: 0xf416))
+        #expect(editor.calls == ["order 0xf416"] && controller.next(reading()).settings.text == wanted && controller.isWaiting && !controller.isLocked && controller.next(reading()).order == BootOrder(code: 0xf416))
         // One more change goes on top of the first.
         await controller.change(.networkInstall(atPowerOn: false), of: reading(), on: pi)
         let both = wanted.replacing("POWER_ON=1", with: "POWER_ON=0") + "NET_INSTALL_ENABLED=1\n"
-        let last = editor.calls.last
+        #expect(editor.calls.last == "network-install 0")
+        let last = controller.next(reading()).settings.text
         #expect(last == both || last == wanted.replacing("POWER_ON=1", with: "POWER_ON=0"))
         // The app is opened again, before the restart and after it.
         controller = open()
@@ -36,6 +37,20 @@ struct BootloaderControllerTests {
         #expect(controller.outcome == nil && !controller.isWaiting && controller.next(reading()) == reading())
         controller.compare(with: reading(last))
         #expect(controller.request == nil && open(started: 300).request == nil, "done, and nothing more to say")
+    }
+
+    /// Somebody has a comment and an address in there. The page shows what it may, and root changes one line.
+    @Test func hiddenLines() async throws {
+        func hidden(_ order: String) -> BootloaderReading {
+            var reading = reading("#hidden\nTFTP_IP=hidden\nBOOT_ORDER=\(order)", isOpen: false)
+            reading.canBeChanged = true
+            return reading
+        }
+        await open().change(try order(.nvme, .sdCard, .usbDrive), of: hidden("0xf461"), on: pi)
+        #expect(editor.calls == ["order 0xf416"])
+        let controller = open(started: 200)
+        controller.compare(with: hidden("0xf416"))
+        #expect(controller.request == nil, "what the driver shows after the restart is what was expected")
     }
 
     @Test func notTaken() async throws {
@@ -48,6 +63,13 @@ struct BootloaderControllerTests {
         #expect(controller.outcome == .different)
         controller.forget()
         #expect(open(started: 200).request == nil)
+    }
+
+    @Test func commandsOfAnotherVersion() {
+        let controller = open()
+        #expect(controller.isAvailable && !controller.hasOtherCommands)
+        editor.hasOtherCommands = true
+        #expect(!controller.isAvailable && controller.hasOtherCommands)
     }
 
     @Test func undo() async throws {
@@ -64,7 +86,7 @@ struct BootloaderControllerTests {
     @Test func nothingIsWritten() async throws {
         let controller = open(), change = try order(.nvme, .sdCard, .usbDrive)
         await controller.change(change, of: reading(isOpen: false), on: pi)
-        #expect(controller.failure != nil)
+        #expect(controller.failure != nil && editor.calls.isEmpty, "root could not read them either")
         await controller.change(change, of: reading("BOOT_ORDER=0xf461\n[gpio4=1]\nX=1"), on: pi)
         #expect(controller.failure?.contains("rpi-eeprom-config") == true)
         await controller.change(try order(.sdCard, .nvme, .usbDrive), of: reading(), on: pi)

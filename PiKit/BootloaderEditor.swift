@@ -7,8 +7,10 @@ import Foundation
 public protocol BootloaderEditing: Sendable {
     /// Whether the commands for it are there, and only root can change them.
     var isAvailable: Bool { get }
-    /// All settings, for the version that runs. It may wait for a person who types a password.
-    func apply(settings: String) throws(BootModeError)
+    /// They are there, but older or newer than what this app can call. They and the app are updated separately.
+    var hasOtherCommands: Bool { get }
+    /// Only this changes. Root reads all of the settings anew for it, also those that the driver hides here. It may wait for a person who types a password.
+    func apply(_ change: BootloaderChange) throws(BootModeError)
     /// The newest version, with the settings as they are.
     func updateVersion() throws(BootModeError)
     /// Takes back what waits for the next start.
@@ -22,6 +24,10 @@ public struct SystemBootloaderEditor: BootloaderEditing {
     static let update = "/usr/local/bin/rpi-eeprom-update", config = "/usr/local/bin/rpi-eeprom-config", helper = "/usr/local/libexec/PiUtilities/raspi-config-helper",
         partition = "/usr/local/libexec/PiUtilities/start-partition.sh"
 
+    /// What this app calls, by the second line of the commands' version file.
+    static let interface = 1
+    static let version = "/usr/local/libexec/PiUtilities/version"
+
     private let prompt: String
 
     /// `prompt`: what macOS says when it asks for the password of an administrator.
@@ -33,17 +39,28 @@ public struct SystemBootloaderEditor: BootloaderEditing {
         [Self.update, Self.config, Self.helper].allSatisfy { SystemBootMode.isSafe($0, owner: 0) } && SystemBootMode.isSafe(Self.partition, owner: 0, isProgram: false)
     }
 
-    /// The settings are an argument, so nothing in them can be taken for a command. The file is root's own.
+    public var hasOtherCommands: Bool { isAvailable && Self.interface(of: try? String(contentsOfFile: Self.version, encoding: .utf8)) != Self.interface }
+
+    /// The first commands had no such file, and nothing that this app could call.
+    static func interface(of version: String?) -> Int? {
+        let lines = version?.split(separator: "\n", omittingEmptySubsequences: false) ?? []
+        return lines.count > 1 ? Int(lines[1]) : nil
+    }
+
+    /// What waits for the restart is the base, or what the bootloader has. The files are root's own, and the settings are printed nowhere.
     static let applying = """
         set -e
-        file="$(/usr/bin/mktemp)"
-        trap '/bin/rm -f "$file"' EXIT
-        printf '%s' "$1" > "$file"
+        old="$(/usr/bin/mktemp)"
+        new="$(/usr/bin/mktemp)"
+        trap '/bin/rm -f "$old" "$new"' EXIT
+        \(update) -P > "$old"
+        [ -s "$old" ] || \(config) > "$old"
+        \(helper) eeprom-change "$@" < "$old" > "$new"
         image="$(\(update) -L)"
-        \(config) --apply "$file" "$image"
+        \(config) --apply "$new" "$image" > /dev/null
         """
 
-    public func apply(settings: String) throws(BootModeError) { try run(["/bin/sh", "-c", Self.applying, "sh", settings]) }
+    public func apply(_ change: BootloaderChange) throws(BootModeError) { try run(["/bin/sh", "-c", Self.applying, "sh"] + change.words) }
     public func updateVersion() throws(BootModeError) { try run([Self.update, "-a"]) }
     public func cancel() throws(BootModeError) { try run([Self.update, "-r"]) }
 
@@ -137,6 +154,11 @@ public final class SimulatedBootloaderEditor: BootloaderEditing, @unchecked Send
     public init(newest: String? = "2026-12-02") { _newest = newest }
 
     public var isAvailable: Bool { true }
+    private var _hasOtherCommands = false
+    public var hasOtherCommands: Bool {
+        get { lock.withLock { _hasOtherCommands } }
+        set { lock.withLock { _hasOtherCommands = newValue } }
+    }
     public var calls: [String] { lock.withLock { _calls } }
     public var error: BootModeError? {
         get { lock.withLock { _error } }
@@ -155,7 +177,7 @@ public final class SimulatedBootloaderEditor: BootloaderEditing, @unchecked Send
         if let error { throw error }
     }
 
-    public func apply(settings: String) throws(BootModeError) { try call(settings) }
+    public func apply(_ change: BootloaderChange) throws(BootModeError) { try call(change.words.joined(separator: " ")) }
     public func updateVersion() throws(BootModeError) { try call("update") }
     public func cancel() throws(BootModeError) { try call("cancel") }
     public func newestVersion() async -> String? { newest }

@@ -23,6 +23,31 @@ public enum BootloaderChange: Hashable, Sendable {
         static let sdCardFirst = Order(all: [.sdCard, .nvme, .usbDrive]), nvmeFirst = Order(all: [.nvme, .usbDrive, .sdCard])
     }
 
+    /// As words, for the command that carries it out as root.
+    public var words: [String] {
+        switch self {
+        case .startFrom(let order): ["order", "0x" + String(order.rawValue, radix: 16)]
+        case .networkInstall(let atPowerOn): ["network-install", atPowerOn ? "1" : "0"]
+        case .afterShutdown(let turnsPowerOff): ["after-shutdown", turnsPowerOff ? "1" : "0"]
+        }
+    }
+
+    public init?(words: [String]) {
+        guard words.count == 2 else {
+            return nil
+        }
+        switch (words[0], words[1]) {
+        case ("order", let code):
+            guard let order = BootOrder(text: code), order.startsAgain, let drives = Order(order.tried), drives.rawValue == order.code else {
+                return nil
+            }
+            self = .startFrom(drives)
+        case ("network-install", "0"), ("network-install", "1"): self = .networkInstall(atPowerOn: words[1] == "1")
+        case ("after-shutdown", "0"), ("after-shutdown", "1"): self = .afterShutdown(turnsPowerOff: words[1] == "1")
+        default: return nil
+        }
+    }
+
     case startFrom(Order)
     case networkInstall(atPowerOn: Bool)
     case afterShutdown(turnsPowerOff: Bool)
@@ -85,8 +110,9 @@ public enum BootloaderChange: Hashable, Sendable {
                                   "WAIT_FOR_POWER_BUTTON", "DISABLE_HDMI", "SD_BOOT_MAX_RETRIES", "NET_BOOT_MAX_RETRIES"]
 
     /// The settings as they would be written, with one newline at the end. Every line that is not about this change stays as it is and where it is.
-    public func applied(to settings: BootloaderSettings, on pi: Circumstances) throws(Refusal) -> String {
-        try Self.check(settings, on: pi)
+    /// `isFiltered`: they are only to be shown, and to be compared with what the driver says later. Lines that it hides are left alone then.
+    public func applied(to settings: BootloaderSettings, on pi: Circumstances, isFiltered: Bool = false) throws(Refusal) -> String {
+        try Self.check(settings, on: pi, isFiltered: isFiltered)
         // By what they mean and not by how they are written: the chip is not rewritten for nothing.
         guard !isInForce(in: settings, on: pi.model) else {
             throw .alreadySo
@@ -144,7 +170,7 @@ public enum BootloaderChange: Hashable, Sendable {
         }
     }
 
-    private static func check(_ settings: BootloaderSettings, on pi: Circumstances) throws(Refusal) {
+    private static func check(_ settings: BootloaderSettings, on pi: Circumstances, isFiltered: Bool) throws(Refusal) {
         guard !settings.isCut else {
             throw .incomplete
         }
@@ -162,7 +188,8 @@ public enum BootloaderChange: Hashable, Sendable {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             let name = trimmed.prefix { $0 != "=" }.trimmingCharacters(in: .whitespaces).uppercased()
             if name == "SIGNED_BOOT" { throw .secureBoot }
-            if trimmed == "hidden" || trimmed == "[hidden]" || trimmed.hasSuffix("=hidden") { throw .hiddenLine }
+            if isFiltered, trimmed == "hidden" { continue }
+            if !isFiltered, trimmed == "hidden" || trimmed == "[hidden]" || trimmed.hasSuffix("=hidden") { throw .hiddenLine }
             if trimmed.hasPrefix("#") { continue }
             if trimmed.hasPrefix("[") {
                 guard line == "[all]" else {

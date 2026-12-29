@@ -122,6 +122,42 @@ struct WhiptailTests {
         }
     }
 
+    /// The same form as macOS's own file has, and nothing that it doesn't know.
+    @Test func forTheWholeMac() throws {
+        let us = try #require(Person.systemKeyboard("us")), own = NSDictionary(contentsOfFile: "/Library/Preferences/com.apple.HIToolbox.plist")
+        if let own, own["AppleCurrentKeyboardLayoutInputSourceID"] as? String == "com.apple.keylayout.US" {
+            for (key, value) in us where own[key] is NSArray || own[key] is String { #expect((own[key] as? NSObject)?.isEqual(value) == true, "\(key)") }
+        }
+        let italian = try #require(Person.systemKeyboard("it")?["AppleSelectedInputSources"] as? [NSDictionary])
+        #expect(italian == [["InputSourceKind": "Keyboard Layout", "KeyboardLayout ID": 223, "KeyboardLayout Name": "Italian - Pro"]])
+        #expect(Person.systemKeyboard("it")?["AppleCurrentKeyboardLayoutInputSourceID"] as? String == "com.apple.keylayout.Italian-Pro")
+        // A password needs Latin letters.
+        let russian = try #require(Person.systemKeyboard("ru")?["AppleEnabledInputSources"] as? [NSDictionary])
+        #expect(russian.map { $0["KeyboardLayout Name"] as? String } == ["RussianWin", "U.S."])
+        #expect(Person.systemKeyboard("xx") == nil && Person.systemLocale("xx_YY") == nil)
+        let locale = try #require(Person.systemLocale("en_GB.UTF-8"))
+        #expect(locale["AppleLocale"] as? String == "en_GB" && (locale["AppleLanguages"] as? [String])?.first == "en-GB")
+        // As an ordinary user nothing is written.
+        #expect(Person.run("set-system-keyboard", "gb")?.status == 1 && Person.run("set-system-locale", "en_GB")?.status == 1)
+    }
+
+    /// A new file of macOS's could be root's alone, and then no account would have the language in it.
+    @Test func everybodyCanReadIt() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "raspi-config-\(UUID().uuidString).plist").path
+        defer { try? FileManager.default.removeItem(atPath: file) }
+        #expect(!Person.isForAll(file, tries: 1))
+        for mode in [0o600, 0o640, 0o644] {
+            #expect(FileManager.default.createFile(atPath: file, contents: Data(), attributes: [.posixPermissions: mode]) && Person.isForAll(file, tries: 1))
+            #expect(try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int == 0o644)
+        }
+    }
+
+    /// macOS's file of the layouts has each name.
+    @Test func innerNames() throws {
+        let file = try Data(contentsOf: URL(filePath: "/System/Library/Keyboard Layouts/AppleKeyboardLayouts.bundle/Contents/Resources/AppleKeyboardLayouts-L.dat"))
+        for (word, layout) in Person.keyboards { #expect(file.range(of: Data(layout.inner.utf8)) != nil, "\(word)") }
+    }
+
     @Test func words() {
         #expect(Person.locale("en_GB.UTF-8") == "en_GB" && Person.locale("de_DE") == "de_DE" && Person.locale("xx_YY") == nil && Person.locale("en; rm") == nil && Person.locale("") == nil)
         #expect(Person.languages(["de-DE", "en-GB"], with: "en_GB") == ["en-GB", "de-DE"] && Person.languages([], with: "fr_FR") == ["fr-FR"])

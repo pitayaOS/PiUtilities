@@ -145,6 +145,8 @@ public struct BootloaderReading: Hashable, Sendable {
     public var version: String?
     /// Whether these are all of the settings, with nothing hidden. Only then they may be the base for a change: they are written as a whole.
     public var isWhole = false
+    /// Whether root could change them: something may be hidden here that root can read.
+    public var canBeChanged = false
 
     public init(settings: BootloaderSettings, date: String? = nil) {
         self.settings = settings
@@ -156,6 +158,7 @@ public struct BootloaderReading: Hashable, Sendable {
         self.init(settings: BootloaderSettings(text: config, isCut: isCut))
         self.version = version
         isWhole = isOpen && !isCut
+        canBeChanged = isWhole
         if let day = version?.split(whereSeparator: \.isWhitespace).first, day.wholeMatch(of: /\d{4}\/\d{2}\/\d{2}/) != nil {
             date = String(day.replacing("/", with: "-"))
         }

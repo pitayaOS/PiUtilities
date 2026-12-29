@@ -55,9 +55,10 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
+# What went wrong, and perhaps a status of its own
 die() {
-   echo "$@" >&2
-   exit ${EXIT_FAILED}
+   echo "$1" >&2
+   exit "${2:-${EXIT_FAILED}}"
 }
 
 warn() {
@@ -145,6 +146,21 @@ fetchImages() {
    fi
 }
 
+# What lies in the images' folder is written into the chip. So nobody but root may be able to put something there: neither in it, nor in a folder above it.
+isRoots() {
+   above="$1"
+   case "${above}" in /*) ;; *) return 1 ;; esac
+   while :; do
+      if [ -e "${above}" ] || [ -L "${above}" ]; then
+         ! [ -L "${above}" ] && [ -d "${above}" ] || return 1
+         set -- $(stat -f '%u %Lp' "${above}")
+         [ "$1" = 0 ] && [ $((0$2 & 022)) -eq 0 ] || return 1
+      fi
+      [ "${above}" != / ] || return 0
+      above="$(dirname "${above}")"
+   done
+}
+
 images() {
    [ -d "${FIRMWARE_ROOT}/${FIRMWARE_RELEASE_STATUS}" ] || return 0
    find "${FIRMWARE_ROOT}/${FIRMWARE_RELEASE_STATUS}" -maxdepth 1 -type f -size "${EEPROM_SIZE}c" -name 'pieeprom-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].bin' | LC_ALL=C sort -r
@@ -172,6 +188,11 @@ findImage() {
 }
 
 checkDependencies() {
+   isRoots "${FIRMWARE_ROOT}/${FIRMWARE_RELEASE_STATUS}" || die "${FIRMWARE_ROOT} or a folder above it can be changed by somebody else than root, or is a link. Its images are not used. Look at each of these folders with ls -ld."
+   checkBoard
+}
+
+checkBoard() {
    [ "$("${HELPER}" nonint get_pi_type)" = 5 ] || { echo "Device does not have a Raspberry Pi bootloader EEPROM (e.g. Pi 4 or Pi 5). Skipping bootloader update."; exit ${EXIT_SUCCESS}; }
 }
 
@@ -203,13 +224,15 @@ confirmDowngrade() {
    esac
 }
 
-# Whether an update waits for the restart. The bootloader leaves the files where they are, so one from before this start has had its turn.
+# Whether an update waits for the restart. The bootloader leaves the files where they are, so one from before this start has had its turn. The clock can't tell:
+# without a battery it is wrong until the network sets it. macOS has a number for each start, which is noted with the hash of the image.
+NOTE=/var/db/PiUtilities/bootloader-update
+thisStart() { sysctl -n kern.bootsessionuuid; }
 isWaiting() {
    findBootFS
    isPlain pieeprom.upd && isPlain pieeprom.sig || return 1
-   written="$(sed -n 's/^ts: \([0-9][0-9]*\)$/\1/p' "${BOOTFS}/pieeprom.sig")"
-   started="$(sysctl -n kern.boottime | sed 's/^{ sec = \([0-9]*\).*/\1/')"
-   [ "${written:-0}" -gt "${started:-0}" ]
+   start="$(thisStart)"
+   [ -n "${start}" ] && [ -f "${NOTE}" ] && [ "$(cat "${NOTE}")" = "${start} $(head -n 1 "${BOOTFS}/pieeprom.sig")" ]
 }
 
 # Its settings, so that one change can follow another
@@ -275,11 +298,13 @@ applyRecoveryUpdate() {
    { shasum -a 256 "${TMP_DIR}/pieeprom.upd" | cut -c1-64; echo "ts: $(date -u +%s)"; echo "target-soc: 2712"; } > "${TMP_DIR}/pieeprom.sig"
    # The hash first: until the image has its name too, the two don't fit, and the bootloader takes neither.
    if ! place "${TMP_DIR}/pieeprom.sig" pieeprom.sig "${TMP_DIR}/pieeprom.upd" pieeprom.upd; then
+      [ -n "${HAS_BEGUN}" ] || die "The update files could not be written to ${PARTITION}, or came back differently. Nothing was changed there: an update that was waiting still does."
       if remount && removeUpdates && remount && ! [ -e "${BOOTFS}/pieeprom.upd" ]; then
          die "The update files could not be written to ${PARTITION}, or came back differently. They are gone again, also those of an update that was waiting. The bootloader stays as it is."
       fi
       die "The update files could not be written to ${PARTITION}, or came back differently, and could not be taken away. Before you restart, run \"sudo rpi-eeprom-update -r\"."
    fi
+   mkdir -p "${NOTE%/*}" && echo "$(thisStart) $(head -n 1 "${TMP_DIR}/pieeprom.sig")" > "${NOTE}" || warn "WARNING: ${NOTE} could not be written, so the next change does not know of this one."
    echo "Using self-update"
    echo ""
    echo "EEPROM updates pending. Please reboot to apply the update."
@@ -532,7 +557,7 @@ while getopts A:abdhilLf:m:jPu:rsy option; do
          done
       fi
       # Never another version in its place: whoever changes a setting has not asked for one.
-      [ -n "${found_image}" ] || die "There is no image of the bootloader's version of $(date -u -r "${BOOTLOADER_CURRENT_VERSION}" +%F) on this Mac, and Raspberry Pi has none. With \"sudo rpi-eeprom-update -a\" the newest one is installed, and then its settings can be changed."
+      [ -n "${found_image}" ] || die "There is no image of the bootloader's version of $(date -u -r "${BOOTLOADER_CURRENT_VERSION}" +%F) on this Mac, and Raspberry Pi has none. With \"sudo rpi-eeprom-update -a\" the newest one is installed, and then its settings can be changed." 4
       echo "${found_image}"
       exit 0
       ;;
@@ -543,7 +568,8 @@ while getopts A:abdhilLf:m:jPu:rsy option; do
    h) usage ;;
    r) [ "$(id -u)" = "0" ] || die "* Must be run as root - try 'sudo rpi-eeprom-update -r'"
       echo "Removing temporary files from previous EEPROM update"
-      checkDependencies
+      # It uses no image, so it has to work whoever can change those.
+      checkBoard
       removePreviousUpdates
       exit 0
       ;;

@@ -428,7 +428,8 @@
         "MACH_O_TYPE": "staticlib",
         "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.PiKit",
         "PRODUCT_NAME": "$(TARGET_NAME)",
-        "SKIP_INSTALL": "YES"
+        "SKIP_INSTALL": "YES",
+        "STRIP_INSTALLED_PRODUCT": "NO"
       }
     },
     {
@@ -954,6 +955,7 @@
     "DEAD_CODE_STRIPPING": "YES",
     "DEBUG_INFORMATION_FORMAT[config=Debug]": "dwarf",
     "DEBUG_INFORMATION_FORMAT[config=Release]": "dwarf-with-dsym",
+    "DEPLOYMENT_POSTPROCESSING[config=Release]": "YES",
     "DEVELOPMENT_TEAM": "",
     "ENABLE_HARDENED_RUNTIME": "YES",
     "ENABLE_TESTABILITY[config=Debug]": "YES",
@@ -964,6 +966,7 @@
     "ONLY_ACTIVE_ARCH[config=Debug]": "YES",
     "SDKROOT": "macosx",
     "STRING_CATALOG_GENERATE_SYMBOLS": "NO",
+    "STRIP_STYLE": "debugging",
     "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG $(inherited)",
     "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
     "SWIFT_COMPILATION_MODE[config=Release]": "wholemodule",

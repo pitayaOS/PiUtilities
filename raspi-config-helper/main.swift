@@ -21,7 +21,7 @@ func eepromConfig(_ board: any BoardSource) -> EEPROMConfig {
         process.standardOutput = output
         return (try? process.run()).map { process }
     }
-    return EEPROMConfig(settings: { BootloaderFacts.settings(board) }, run: { words in
+    return EEPROMConfig(settings: { BootloaderFacts.settings(board, isRoot: geteuid() == 0) }, run: { words in
         // Not a Process: that one gets a process group of its own, and an editor in it no keys.
         var pid: pid_t = 0, status: Int32 = 0
         var list: [UnsafeMutablePointer<CChar>?] = words.map { strdup($0) } + [nil]

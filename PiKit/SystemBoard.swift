@@ -151,7 +151,20 @@ public struct SystemBoard: BoardSource {
         let settings = try mailbox.wholeAnswer(to: .bootloaderSettings)
         // Without the version the settings are still worth showing.
         let version = try? mailbox.wholeAnswer(to: .bootloaderVersion)
-        return BootloaderReading(config: settings.text, isCut: settings.isCut, isOpen: settings.isOpen, version: version?.text)
+        var reading = BootloaderReading(config: settings.text, isCut: settings.isCut, isOpen: settings.isOpen, version: version?.text)
+        if !reading.isWhole, !settings.isCut { reading.canBeChanged = mailbox.hasOpenAnswers() }
+        return reading
+    }
+
+    /// The driver has a call for it from 1.0.0d5 on. With an older one it is what everybody gets.
+    public func openBootloaderSettings() throws(BoardError) -> BootloaderReading {
+        try requireRaspberryPi()
+        do throws(BoardError) {
+            let settings = try mailbox.openAnswer(to: .bootloaderSettings)
+            return BootloaderReading(config: settings.text, isCut: settings.isCut, isOpen: settings.isOpen, version: nil)
+        } catch .unsupported(nil) {
+            return try bootloader()
+        }
     }
 
     public func startRecord() -> StartRecord {

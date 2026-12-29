@@ -41,7 +41,26 @@ final class Mailbox: Sendable {
 
     /// The firmware's words, and whether they are all of them. A driver from before this gives `unsupported`.
     func wholeAnswer(to request: FirmwareRequest) throws(BoardError) -> (text: String, isCut: Bool, isOpen: Bool) {
-        let answer = try call(UInt32(kMailboxReadWhole), [UInt64(request.number)], numbers: 3, bytes: Int(kMailboxTextLimit))
+        try whole(kMailboxReadWhole, request)
+    }
+
+    /// The bootloader's settings or version with nothing hidden, for root alone. **It can hold somebody's addresses: never into a log, a report or the message of an error.**
+    func openAnswer(to request: FirmwareRequest) throws(BoardError) -> (text: String, isCut: Bool, isOpen: Bool) {
+        try whole(kMailboxReadOpen, request)
+    }
+
+    /// Whether the driver has the call for root. Nothing is asked of the firmware for it.
+    func hasOpenAnswers() -> Bool {
+        do throws(BoardError) {
+            _ = try call(UInt32(kMailboxReadOpen), [UInt64(kMailboxTemperature)], numbers: 3, bytes: Int(kMailboxTextLimit))
+        } catch .unsupported {
+            return false
+        } catch {}
+        return true
+    }
+
+    private func whole(_ selector: Int, _ request: FirmwareRequest) throws(BoardError) -> (text: String, isCut: Bool, isOpen: Bool) {
+        let answer = try call(UInt32(selector), [UInt64(request.number)], numbers: 3, bytes: Int(kMailboxTextLimit))
         let text = String(decoding: answer.bytes, as: UTF8.self)
         guard Int32(truncatingIfNeeded: answer.numbers[0]) == 0 else {
             throw .unsupported(text)
@@ -69,6 +88,8 @@ final class Mailbox: Sendable {
                 throw .timeout
             case kIOReturnUnsupported:
                 throw .unsupported(nil)
+            case kIOReturnNotPrivileged:
+                throw .notPermitted
             case kIOReturnBadArgument:
                 // Right by the contract, so the driver is from before it.
                 throw .driverMissing(SystemBoard.mailboxDriver)
