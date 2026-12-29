@@ -34,7 +34,7 @@ PINCTRL_SIMULATE=1 build/DerivedData/Build/Products/Debug/pinctrl
 
 Pi Settings also gives macOS a picture of the board, for About This Mac. `Tools/remove_pi_settings.sh` deletes the app and takes the picture back.
 
-Tests with other people's Python libraries are skipped unless those are installed. [libraries.txt](Python/tests/libraries.txt) says how.
+Tests with other people's Python libraries are skipped unless those are installed. [libraries.txt](../Python/tests/libraries.txt) says how.
 
 ## Use the pins in your own program
 
