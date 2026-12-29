@@ -33,7 +33,25 @@ public struct SystemBoard: BoardSource {
     private let linkProperties: @Sendable () throws(BoardError) -> [String: Any]
 
     public init() {
-        self.init(model: Self.systemString("hw.model") ?? "")
+        self.init(model: Self.boardModel(for: Self.macModel) { driver in
+            let service = Self.service(of: driver)
+            defer { if service != IO_OBJECT_NULL { IOObjectRelease(service) } }
+            return service != IO_OBJECT_NULL
+        })
+    }
+
+    /// What macOS calls this Mac. On a Raspberry Pi it can be the name of a virtual Mac: see `boardModel(for:isLoaded:)`.
+    public static var macModel: String { systemString("hw.model") ?? "" }
+
+    /// Every virtual Mac has this name, and so has a Raspberry Pi whose macOS was installed with Apple's own installer.
+    static let virtualMac = "VirtualMac2,1"
+    /// Each of these drivers needs hardware that only a board with a BCM2712 has. One is enough: a driver that is missing is told by its name.
+    static let boardDrivers = [mailboxDriver, clocksDriver, fanDriver, pcieDriver]
+
+    /// The name of the board for macOS's name of the Mac. A virtual Mac with a driver of the board is a Raspberry Pi. It gets the name that macOS had for every
+    /// board with a BCM2712, as only the firmware knows which one it is.
+    static func boardModel(for macModel: String, isLoaded: (String) -> Bool) -> String {
+        macModel == virtualMac && boardDrivers.contains(where: isLoaded) ? "RaspberryPi5,1" : macModel
     }
 
     init(model: String, mailbox: Mailbox = Mailbox(), fanLink: FanLink = FanLink(), light: StatusLightLink = StatusLightLink(), wifi: WiFiLink = WiFiLink(), fanProperties: @escaping @Sendable () throws(BoardError) -> [String: Any] = Self.publishedFanProperties,

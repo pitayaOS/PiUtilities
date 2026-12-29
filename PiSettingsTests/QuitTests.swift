@@ -78,7 +78,8 @@ import Testing
     /// Each board finds the type with its own picture. macOS keeps a picture by the type's name, so on a Mac that knows the old one a new picture under the old name is never seen.
     @Test(arguments: [("RaspberryPi5,1", "single-board-computer-3", "SingleBoardComputer.icns"), ("RaspberryPi5,2", "compute-module-1", "ComputeModule.icns"),
                       ("RaspberryPi5,5", "compute-module-1", "ComputeModule.icns"), ("RaspberryPi5,3", "keyboard-computer-1", "KeyboardComputer.icns"),
-                      ("RaspberryPi5,4", "keyboard-computer-lit-1", "KeyboardComputerLit.icns")])
+                      ("RaspberryPi5,4", "keyboard-computer-lit-1", "KeyboardComputerLit.icns"),
+                      ("VirtualMac2,1", "single-board-computer-3", "SingleBoardComputer.icns")])
     func everyBoardHasItsPicture(model: String, name: String, file: String) throws {
         let folder = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "PiSettings")
         let info = try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: folder.appending(path: "Info.plist")), format: nil) as? [String: Any])

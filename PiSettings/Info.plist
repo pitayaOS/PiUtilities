@@ -24,6 +24,8 @@
 				<key>com.apple.device-model-code</key>
 				<array>
 					<string>RaspberryPi5,1</string>
+					<!-- A Raspberry Pi whose macOS Apple's own installer put there. Without it macOS shows Apple's picture for virtual machines. -->
+					<string>VirtualMac2,1</string>
 				</array>
 			</dict>
 		</dict>

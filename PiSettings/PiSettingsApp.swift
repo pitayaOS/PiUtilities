@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         monitor.alertsDidChange = { WidgetCenter.shared.reloadAllTimelines() }
         monitor.start()
         if let identity = monitor.identity {
-            if !identity.isSimulated { monitor.pictureWaitsForRestart = ModelPicture.waitsForRestart(start: SystemBoard.startIdentifier, type: ModelPicture.type(for: identity.modelIdentifier)) }
+            if !identity.isSimulated { monitor.pictureWaitsForRestart = ModelPicture.waitsForRestart(start: SystemBoard.startIdentifier, type: ModelPicture.type(for: SystemBoard.macModel)) }
             monitor.didRead = { [weak self] reading in
                 self?.fan.update()
                 self?.light.update()

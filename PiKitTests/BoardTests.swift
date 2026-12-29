@@ -71,6 +71,20 @@ struct BoardTests {
         #expect(Board(source: source).reading(.full).firmwareError == .notRaspberryPi)
     }
 
+    /// Apple's own installer makes a Raspberry Pi a VirtualMac2,1. Only a driver of the board tells it from a virtual Mac.
+    @Test func aRaspberryPiUnderTheNameOfAVirtualMac() throws {
+        func model(_ name: String, _ loaded: String...) -> String { SystemBoard.boardModel(for: name) { loaded.contains($0) } }
+        for driver in ["BroadcomBCM2712Mailbox", "BroadcomBCM2712Clocks", "RP1Fan", "BroadcomBCM2712PCIe"] {
+            #expect(model("VirtualMac2,1", driver) == "RaspberryPi5,1")
+        }
+        #expect(model("VirtualMac2,1") == "VirtualMac2,1")
+        #expect(model("VirtualMac2,1", "Another") == "VirtualMac2,1")
+        #expect(model("Mac16,5", "BroadcomBCM2712Mailbox") == "Mac16,5")
+        #expect(model("RaspberryPi5,3") == "RaspberryPi5,3")
+        #expect(throws: BoardError.notRaspberryPi) { try SystemBoard(model: model("VirtualMac2,1")).identity() }
+        #expect(try SystemBoard(model: model("VirtualMac2,1", "RP1Fan")).identity().name == "Raspberry Pi 5")
+    }
+
     /// Drivers that were renamed, on a Pi with the new one, with the old one, with both, and with neither.
     @Test(arguments: [
         (SystemBoard.mailboxDriver, "BroadcomBCM2712Mailbox", "BCM2712Mailbox"), (SystemBoard.clocksDriver, "BroadcomBCM2712Clocks", "BCM2712Clocks"),
