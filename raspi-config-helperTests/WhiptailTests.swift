@@ -1,6 +1,7 @@
 // Copyright 2026 Alex Garcia
 // SPDX-License-Identifier: Apache-2.0
 
+import Carbon
 import Foundation
 import Testing
 
@@ -71,6 +72,54 @@ struct WhiptailTests {
         let secret = Box(text: "", content: .field("abc", isSecret: true), buttons: ["Ok"]).lines(width: 40, height: 10).joined().map(\.text).joined()
         #expect(secret.contains("***_") && !secret.contains("abc"))
         #expect(Box.wrapped("one two three", 7) == ["one two", "three"] && Box.wrapped("abcdefgh", 3) == ["abc", "def", "gh"] && Box.wrapped("a\n\nb", 9) == ["a", "", "b"])
+    }
+
+    /// Asks macOS what each layout types, as its names mislead. The keys by their place on a US keyboard: Q W Y, and 2 with Shift, and Q with the right Option key, which is AltGr.
+    @Test func keyboards() throws {
+        let filter = [kTISPropertyInputSourceType as String: kTISTypeKeyboardLayout as String] as CFDictionary
+        let all = try #require(TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource])
+        func type(_ word: String, _ key: UInt16, _ modifiers: Int = 0) throws -> String {
+            let layout = try #require(Person.keyboards[word])
+            let source = try #require(all.first { source in
+                TISGetInputSourceProperty(source, kTISPropertyInputSourceID).map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String } == "com.apple.keylayout." + layout.id
+            }, "\(word)")
+            #expect((CFCopyDescription(source) as String).hasSuffix("(id=\(layout.number))"), "\(word)")
+            let data = Unmanaged<CFData>.fromOpaque(try #require(TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData))).takeUnretainedValue() as Data
+            var dead: UInt32 = 0, count = 0, characters = [UniChar](repeating: 0, count: 8)
+            _ = data.withUnsafeBytes { UCKeyTranslate($0.bindMemory(to: UCKeyboardLayout.self).baseAddress!, key, UInt16(kUCKeyActionDown), UInt32(modifiers >> 8), 106, 0, &dead, 8, &count, &characters) }
+            return String(utf16CodeUnits: characters, count: count)
+        }
+        let q: UInt16 = 12, w: UInt16 = 13, y: UInt16 = 16, two: UInt16 = 19
+        for word in Person.keyboards.keys { _ = try type(word, q) }
+        for word in ["us", "gb", "it", "es", "se", "dk", "no", "fi", "pl", "br", "pt", "ro", "tr", "latam", "nl", "lt", "ca", "ie", "au"] {
+            let first = try type(word, q) + type(word, w) + type(word, y)
+            #expect(first == "qwy", "\(word)")
+        }
+        for word in ["de", "at", "ch", "cz", "sk", "hu", "hr", "si"] {
+            let first = try type(word, q) + type(word, w) + type(word, y)
+            #expect(first == "qwz", "\(word)")
+        }
+        for word in ["fr", "be"] {
+            let first = try type(word, q) + type(word, w)
+            #expect(first == "az", "\(word)")
+        }
+        for (word, character) in ["us": "@", "gb": "\"", "ie": "\"", "de": "\"", "es": "\"", "it": "\"", "se": "\"", "br": "@", "tr": "'"] {
+            let typed = try type(word, two, shiftKey)
+            #expect(typed == character, "\(word)")
+        }
+        // The keys right of L and right of P
+        for word in ["si", "hr"] {
+            let signs = try [41, 39, 33, 30, 42].map { try type(word, $0) }.joined()
+            #expect(signs == "čćšđž", "\(word)")
+        }
+        for word in ["gb", "ie"] {
+            let signs = try type(word, 39, shiftKey) + type(word, 42)
+            #expect(signs == "@#", "\(word)")
+        }
+        for word in ["de", "at", "tr"] {
+            let typed = try type(word, q, optionKey)
+            #expect(typed == "@", "\(word)")
+        }
     }
 
     @Test func words() {

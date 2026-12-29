@@ -16,7 +16,6 @@ On a Pi, most of it needs drivers, which are projects of their own. Without a dr
 ## Limits
 
 - Nothing here changes the processor's speed.
-- Changing the bootloader's settings and `config.txt` has worked on a Raspberry Pi 5. Installing another version of the bootloader has not been tried on one yet.
 - The bootloader is changed only if all of its settings can be read, which needs a new BroadcomBCM2712Mailbox, and only on a Pi that starts from the drive with macOS, with no second drive of the same kind.
 - **If the power fails while the bootloader updates itself after a restart, the Pi may not start any more.** That is so on Raspberry Pi OS too, without its A/B updates. A card made with Raspberry Pi Imager restores it.
 - macOS cannot keep exact times for a program. pigpio's waves are refused with an error; lgpio's waves run, but their times are only rough.
