@@ -121,7 +121,7 @@ struct Tool {
     static func aboutTheKeyboard(_ status: BootModeStatus) -> String {
         status.next == .unknown ? "macOS does not say how it will start"
             : !status.hasScreen ? "The text console does not come to the screen, because of the boot arguments: only to the serial port"
-            : status.hasKeyboard ? "A keyboard on USB works at the text console, always with the US layout. Type your password as on a US keyboard, whatever is printed on yours: with a German one, y and z are swapped. Letters with dots or accents cannot be typed"
+            : status.hasKeyboard ? "A keyboard on USB works at the text console, always with the US layout. Type your password as on a US keyboard, whatever is printed on yours: with a German one, y and z are swapped, and - is the key to the right of 0. Letters with dots or accents cannot be typed"
             : status.next == .set(.console) ? "As it is now, no keyboard will work at the text console after the next start. It would take SSH to log in"
             : "A keyboard does not work at the text console on this Raspberry Pi yet"
     }
@@ -139,6 +139,8 @@ struct Tool {
         // Where nobody is brought anyway, SSH does not help.
         return [aboutTheKeyboard(status)] + concerns.filter { status.allowsConsole || $0.isObstacle(worksByHand: true) }.map(text) + ["So nothing was changed"] + wayBack
     }
+
+    static let wayBack = "To get back, type: sudo raspi-config. Choose System Options, Boot and Desktop, then Finish, and restart. In one line: \(SystemBootMode.wayBack), and restart"
 
     static func aboutTheLogin(_ user: String) -> String {
         "\(user) will be logged in without a password, for whoever is at the screen, the keyboard or the serial port, and after each logout too"
@@ -211,7 +213,7 @@ struct Tool {
         let status = bootMode.status()
         var notes: [String] = []
         if status == nil, choice.mode == .console {
-            return ends(Self.notHere, ["\(name) is not here: \(SystemBootMode.path) is not installed"])
+            return ends(Self.notHere, ["\(name) is not here: macOS cannot start with a text console on a Raspberry Pi yet"])
         }
         // Without the command, and with nothing left of it, macOS has its desktop anyway.
         if let status {
@@ -229,7 +231,7 @@ struct Tool {
                 if let refusal = Self.refusal(status, concerns) {
                     return ends(Self.notHere, refusal + Self.aboutTheLoginThatStays(status))
                 }
-                notes = [Self.aboutTheKeyboard(status)] + ((isSet ? status.autologin : autologin).map { [Self.aboutTheLogin($0)] } ?? []) + concerns.map(Self.text) + ["To get back: \(SystemBootMode.wayBack)"]
+                notes = [Self.aboutTheKeyboard(status)] + ((isSet ? status.autologin : autologin).map { [Self.aboutTheLogin($0)] } ?? []) + concerns.map(Self.text) + [Self.wayBack]
             }
             if !isSet {
                 do throws(BootModeError) {

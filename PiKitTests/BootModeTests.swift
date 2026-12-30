@@ -33,7 +33,7 @@ struct BootModeTests {
     /// The tool's own words.
     @Test func automaticLogin() throws {
         func status(_ next: String, _ user: String) -> String {
-            "next: \(next)\nnow: console\ncom.apple.getty: on\ncom.apple.WindowServer: off\ncom.apple.loginwindow: off\ncom.apple.logind: off\nclean prompt: on\nkeyboard: off\nkeyboard-next: off\nscreen: on\nautologin: \(user)\nmessages: off\n"
+            "next: \(next)\nnow: console\ncom.apple.getty: on\n/etc/rc.server: ours\nclean prompt: on\nkeyboard: off\nkeyboard-next: off\nscreen: on\nautologin: \(user)\nmessages: off\n"
         }
         #expect(BootModeStatus(output: status("console", "pi")) == BootModeStatus(next: .set(.console), now: .console, autologin: "pi"))
         #expect(BootModeStatus(output: status("console", "off"))?.autologin == nil && BootModeStatus(output: status("mixed", "pi"))?.autologin == "pi")
@@ -144,42 +144,46 @@ struct BootModeTests {
         #expect(BootModeStatus(next: .set(.desktop), now: nil, obstacle: .notSafe).isOffered)
     }
 
-    @Test func byHand() {
-        let lines = """
-            sudo launchctl enable system/com.apple.WindowServer
-            sudo launchctl enable system/com.apple.loginwindow
-            sudo launchctl enable system/com.apple.logind
-            sudo launchctl disable system/com.apple.getty
-            sudo rm -f /Library/LaunchDaemons/boot-mode.keys.plist
-            """
-        #expect(SystemBootMode.wayBackByHand == lines, "this Mac's loader names no partition")
-        for arguments in ["", "serial=1", "textmode-note=", "textmode-note=0", "textmode-note=1;reboot", "textmode-note=1234", "textmode-note=1 textmode-note=x", "no-textmode-note=1"] {
-            #expect(SystemBootMode.wayBackByHand(bootArguments: arguments) == lines, "\(arguments)")
+    @Test func byHand() throws {
+        let line = "sudo launchctl disable system/com.apple.getty"
+        #expect(SystemBootMode.wayBackByHand == line && !SystemBootMode.wayBackMayDoubleKeys, "nothing is set on this Mac")
+        #expect(SystemBootMode.wayBackByHand(hasStartScript: true, mayHaveKeyboard: false) == "sudo rm /etc/rc.server\n" + line)
+        #expect(SystemBootMode.wayBackByHand(hasStartScript: true, mayHaveKeyboard: true) == "sudo rm /etc/rc.server\n" + line + "\nsudo nvram -d pitaya-text")
+        // Somebody else's script is not named, so nobody deletes it.
+        let file = FileManager.default.temporaryDirectory.appending(path: "rc-\(UUID().uuidString)"), path = file.path
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(!SystemBootMode.isOurs(path))
+        for (text, isOurs) in [("#!/bin/sh\n# Of boot-mode, PiUtilities. More\n", true), ("#!/bin/sh\necho mine\n", false), ("#!/bin/sh\necho mine\n# Of boot-mode, PiUtilities\n", false), ("", false)] {
+            try text.write(to: file, atomically: true, encoding: .utf8)
+            #expect(SystemBootMode.isOurs(path) == isOurs, "\(text)")
         }
-        #expect(SystemBootMode.wayBackByHand(bootArguments: "serial=1 textmode-note=2 textmode-note=12 -v") == lines + "\n" + #"""
-            s=$(diskutil info -plist / | plutil -extract APFSPhysicalStores.0.APFSPhysicalStore raw -o - -); d=${s%s*}s12; echo "$d"
-            sudo diskutil mount "$d"; f=$(diskutil info -plist "$d" | plutil -extract MountPoint raw -o - -)/TEXTMODE.TXT; ls -l "$f"
-            sudo rm "$f"
-            """#)
     }
 
-    /// The line that finds the drive, in both shells and on this Mac. It changes nothing.
-    @Test(arguments: ["/bin/zsh", "/bin/sh"]) func theDriveByHand(shell: String) throws {
-        let line = try #require(SystemBootMode.wayBackByHand(bootArguments: "textmode-note=7").split(separator: "\n").first { $0.hasPrefix("s=") })
-        #expect(try #require(CommandResult(of: shell, ["-c", String(line)])).output.wholeMatch(of: /disk[0-9]+s7\n/) != nil)
+    @Test func loader() {
+        #expect(SystemBootMode.loaderKnowsKeyboard(Data([1, 0, 0, 0])))
+        for bytes in [[0, 0, 0, 0], [0, 0, 0, 1], [2, 0, 0, 0], [1], [], [1, 0, 0, 0, 0]] as [[UInt8]] { #expect(!SystemBootMode.loaderKnowsKeyboard(Data(bytes))) }
+        #expect(!SystemBootMode.loaderKnowsKeyboard(nil) && !SystemBootMode.loaderKnowsKeyboard("1"))
+    }
+
+    /// The command says its own words for the keyboard, and the app looks for the same.
+    @Test func sameWords() {
+        guard let script = try? String(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "boot-mode/boot-mode"), encoding: .utf8) else {
+            return                      // it is not everywhere where these tests are
+        }
+        for word in ["pitaya-text", "com.apple.getty", "keyboard-next: ", "screen: ", "autologin: ", "# Of boot-mode, PiUtilities", SystemBootMode.startScript] { #expect(script.contains(word), "\(word)") }
     }
 
     /// What was set stays without the command.
     @Test func macOSsOwnList() {
-        func status(_ lines: String...) -> BootModeStatus? { BootModeStatus(disabled: "\n\tdisabled services = {\n" + lines.map { "\t\t\($0)\n" }.joined() + "\t}\n", obstacle: .missing) }
-        let windows = "\"com.apple.WindowServer\" =>", login = "\"com.apple.loginwindow\" =>", opener = "\"com.apple.logind\" =>", text = "\"com.apple.getty\" =>"
-        #expect(status()?.next == .set(.desktop) && status(windows + " enabled", login + " enabled", opener + " enabled", text + " disabled")?.next == .set(.desktop))
-        #expect(status(text + " enabled")?.next == .set(.desktop), "somebody's own, on a serial port")
-        #expect(status(windows + " disabled", login + " disabled", opener + " disabled", text + " enabled") == BootModeStatus(next: .set(.console), now: nil, obstacle: .missing))
-        #expect(status(windows + " true", login + " true", opener + " true", text + " false")?.next == .set(.console))
-        #expect(status(windows + " disabled")?.next == .mixed && status(windows + " disabled", login + " false")?.next == .mixed)
-        #expect(status(opener + " disabled")?.next == .mixed, "without it no login window comes")
-        #expect(status(windows + " disabled", login + " disabled", opener + " disabled")?.next == .mixed, "neither of the two")
-        #expect(BootModeStatus(disabled: "Could not contact launchd", obstacle: .missing) == nil)
+        func status(_ line: String?, script: Bool, _ obstacle: BootModeStatus.Obstacle = .notSafe) -> BootModeStatus? {
+            BootModeStatus(disabled: "\n\tdisabled services = {\n" + (line.map { "\t\t\"com.apple.getty\" => \($0)\n" } ?? "") + "\t}\n", hasStartScript: script, obstacle: obstacle)
+        }
+        for off in [nil, "disabled", "true"] { #expect(status(off, script: false)?.next == .set(.desktop) && status(off, script: true)?.next == .mixed) }
+        for on in ["enabled", "false"] {
+            #expect(status(on, script: true) == BootModeStatus(next: .set(.console), now: nil, obstacle: .notSafe))
+            #expect(status(on, script: false)?.next == .set(.desktop), "somebody's own, on a serial port")
+            #expect(status(on, script: true, .missing)?.next == .mixed, "the lines look for the command, and the desktop comes")
+        }
+        #expect(BootModeStatus(disabled: "Could not contact launchd", hasStartScript: true, obstacle: .missing) == nil)
     }
 }

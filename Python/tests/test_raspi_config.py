@@ -13,7 +13,7 @@ import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "raspi-config/raspi-config"
 HARMLESS = "sed grep awk cut tr expr mktemp cat mv rm head tail paste printf id ps tput dirname basename mkdir chmod plutil cp cmp rmdir sleep sh true".split()
-STANDS_IN = "launchctl sudo passwd diskutil pmset scutil systemsetup networksetup sysadminctl shutdown visudo install readlink ln defaults route sync sysctl stat sw_vers rpi-eeprom-config rpi-eeprom-update".split()
+STANDS_IN = "launchctl sudo passwd diskutil pmset scutil systemsetup networksetup sysadminctl shutdown visudo install readlink ln defaults ipconfig route sync sysctl stat sw_vers rpi-eeprom-config rpi-eeprom-update".split()
 PROGRAM = r'''#!@PYTHON@ -IS
 import json, os, pathlib, subprocess, sys
 file = pathlib.Path(os.environ["STAND_INS"]); state = json.loads(file.read_text()); name = os.path.basename(sys.argv[0]); words = sys.argv[1:]
@@ -31,6 +31,7 @@ if name == "sudo" and words[:1] == ["-H"]: file.write_text(json.dumps(state)); s
 if name == "id" : end(("0" if words == ["-u"] else "501" if words[0] == "-u" else "root") + "\n")
 state["calls"].append([name] + words)
 if name == "rpi-eeprom-config" and words[:1] == ["--apply"]: state["applied"] = pathlib.Path(words[1]).read_text(); state["rights"] = pathlib.Path(words[1]).stat().st_mode & 0o777
+if name == "join-wifi.sh": state["typed"] = open(words[0]).read()
 if name == "install": state["installed"] = pathlib.Path(words[-2]).read_text()
 if name in ("systemsetup", "readlink", "ln") and "zone" in state:
     # macOS's link: `spoils` says what becomes of it with each setting, one after the other: right, gone, or the old one
@@ -59,11 +60,11 @@ class RaspiConfigTests(unittest.TestCase):
             found = next(place for place in ("/usr/bin", "/bin") if os.path.exists(f"{place}/{name}"))
             (self.place / "bin" / name).symlink_to(f"{found}/{name}")
         (self.place / "bin/id").unlink()
-        for name in STANDS_IN + ["helper", "id"]:
+        for name in STANDS_IN + ["helper", "id", "join-wifi.sh"]:
             (self.place / "bin" / name).symlink_to(program)
         (self.place / "bin/start-partition.sh").write_text((SCRIPT.parents[1] / "rpi-eeprom/start-partition.sh").read_text())
         text = SCRIPT.read_text()
-        for old, new in (("PATH=/usr/bin:/bin:/usr/sbin:/sbin\n", f"PATH={folder.name}/bin\n"), ("EEPROM_CONFIG=/usr/local/bin/", f"EEPROM_CONFIG={folder.name}/bin/"), ("EEPROM_UPDATE=/usr/local/bin/", f"EEPROM_UPDATE={folder.name}/bin/"), ("AUTOMATIC=/Library/Preferences/", f"AUTOMATIC={folder.name}/"), ("HELPER=/usr/local/libexec/PiUtilities/raspi-config-helper\n", f"HELPER={folder.name}/bin/helper\n")):
+        for old, new in (("PATH=/usr/bin:/bin:/usr/sbin:/sbin\n", f"PATH={folder.name}/bin\n"), ("EEPROM_CONFIG=/usr/local/bin/", f"EEPROM_CONFIG={folder.name}/bin/"), ("EEPROM_UPDATE=/usr/local/bin/", f"EEPROM_UPDATE={folder.name}/bin/"), ("AUTOMATIC=/Library/Preferences/", f"AUTOMATIC={folder.name}/"), ("HELPER=/usr/local/libexec/PiUtilities/raspi-config-helper\n", f"HELPER={folder.name}/bin/helper\n"), ("JOIN_WIFI=/usr/local/libexec/PiUtilities/", f"JOIN_WIFI={folder.name}/bin/")):
             self.assertEqual(text.count(old), 1)
             text = text.replace(old, new)
         for name in ("sudoers.d", "default"):
@@ -149,12 +150,22 @@ class RaspiConfigTests(unittest.TestCase):
         self.assertIn("not set", self.error)
 
     def test_wifi(self):
-        self.assertEqual(self.nonint("do_wifi_ssid_passphrase", "My $Net * ", "p'a \"s s"), 0)
-        self.assertEqual(self.state["calls"], [["networksetup", "-setairportpower", "en0", "on"], ["networksetup", "-setairportnetwork", "en0", "My $Net * ", "p'a \"s s"]])
-        self.assertEqual(self.nonint("do_wifi_ssid_passphrase", "Open"), 0)
-        self.assertEqual(self.state["calls"][-1], ["networksetup", "-setairportnetwork", "en0", "Open"])
-        self.assertEqual(self.nonint("do_wifi_ssid_passphrase", "Gone", says={"networksetup -setairportnetwork en0 Gone": "Could not find network Gone.\n"}), 1, "networksetup ends with 0")
-        self.assertIn("Could not find", self.error)
+        for name, password in (("My $Net * ", "p'a \"s s"), ("Net", "-"), ("-n", "back\\slash %s"), ("Net", "0123456789abcdef" * 4), ("Open", "")):
+            self.assertEqual(self.nonint("do_wifi_ssid_passphrase", name, *([password] if password else [])), 0)
+            self.assertEqual((self.state["calls"], self.state["typed"]), ([["join-wifi.sh", "/dev/stdin", "en0"]], f"{name}\n{password}\n"), "neither is an argument, as everybody could see that")
+        for code, line in ((3, "kept, not joined now: the network was not found"), (4, "not joined, and what macOS knew is unchanged: the network refused, so the password may be wrong"), (5, "joined, but"), (1, "NOT kept")):
+            self.assertEqual(self.nonint("do_wifi_ssid_passphrase", "Net", "secret123", says={"join-wifi.sh": [f"join-wifi: {line}\n", code]}), 1)
+            self.assertTrue(self.error.endswith(f"raspi-config: {line}\n"), self.error)
+            self.assertNotIn("secret123", self.output + self.error)
+        self.assertEqual((self.nonint("do_wifi_ssid_passphrase", "a\nb", "secret123"), self.calls), (1, []))
+        # In the menu: whoever is on Wi-Fi now is told before that it can cut them off, and can still turn back.
+        joins, failed, now = ["join-wifi.sh", "/dev/stdin", "en0"], {"join-wifi.sh": ["join-wifi: not joined\n", 4]}, {"ipconfig getifaddr en0": "192.0.2.7\n"}
+        for answers, says, asked, joined, told in (([0, 1], now, True, True, False), ([1, 1], now, True, False, False), ([1], {}, False, True, False), ([0, 0, 1], {**now, **failed}, True, True, True)):
+            with self.subTest(answers=answers):
+                self.run_it(answers=["1 x", "S1 Wireless LAN", "Net", "secret123", *answers], says=says)
+                texts = ["|".join(one) for one in self.state["boxes"]]
+                self.assertEqual((any("up to three minutes" in one for one in texts), joins in self.state["calls"], any("not joined" in one for one in texts)), (asked, joined, told))
+                self.assertNotIn("secret123", "".join(texts) + self.output + self.error)
         self.assertEqual((self.nonint("do_wifi_ssid_passphrase", "x", knows={"list_wlan_interfaces": ""}), self.calls), (1, []))
 
     def test_automatic_login(self):
@@ -264,6 +275,19 @@ class RaspiConfigTests(unittest.TestCase):
         for words in (["do_audio", "0"], ["do_browser", "safari"], ["do_change_pass"]):
             self.assertEqual(self.nonint(*words, person=None, says={"stat": "root\n"}), 69)
             self.assertIn("Nobody is logged in", self.error)
+
+    def test_settings_that_can_not_be_written(self):
+        """The disk is full just there, or nothing can be moved: then no line is lost without a word, and no file with the settings stays."""
+        text = SCRIPT.read_text()
+        function = text[text.index("\nchange_lines() {"):]
+        function = function[:function.index("\n}\n") + 3]
+        for breaks, wanted in (("", (0, "[all]\nB=2\nA=9\n")), ("printf() { return 1; }", (1, None)), ("mv() { return 1; }", (1, None)), ("grep() { return 2; }", (1, None)), ("mktemp() { return 1; }", (1, None))):
+            with self.subTest(breaks), tempfile.TemporaryDirectory() as own:
+                settings = pathlib.Path(own, "settings")
+                settings.write_text("[all]\nA=1\nB=2\n")
+                done = subprocess.run(["/bin/sh", "-c", f'mktemp() {{ /usr/bin/mktemp "{own}/tmp.XXXXXX"; }}\n{breaks}\n{function}\nchange_lines "$1" "^A" "A=9"', "sh", str(settings)], capture_output=True, text=True, timeout=20)
+                self.assertEqual((done.returncode, settings.read_text() if settings.exists() else None), wanted)
+                self.assertEqual(os.listdir(own), ["settings"] if wanted[1] else [])
 
     def test_every_item_of_the_menu(self):
         """Each one opens, does nothing when it is left, and brings the menu back."""

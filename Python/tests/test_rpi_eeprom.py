@@ -109,7 +109,7 @@ class EEPROMTests(unittest.TestCase):
         (self.place / "bin/mktemp").chmod(0o755)
         for folder_, name in (("rpi-eeprom", "rpi-eeprom-config"), ("rpi-eeprom", "rpi-eeprom-update"), ("rpi-eeprom", "start-partition.sh"), ("raspi-config", "raspi-config")):
             text = (HERE / folder_ / name).read_text()
-            for old, new in (("PATH=/usr/bin:/bin:/usr/sbin:/sbin\n", "PATH=@/bin\n"), ("=/usr/local/bin/", "=@/bin/"), ("/usr/local/libexec/PiUtilities/raspi-config-helper", "@/bin/helper"), ("/etc/default", "@/etc"), ("/etc/sudoers.d", "@/etc"), ("NOTE=/var/db/", "NOTE=@/db/"), ("AUTOMATIC=/Library/Preferences/", "AUTOMATIC=@/"),
+            for old, new in (("PATH=/usr/bin:/bin:/usr/sbin:/sbin\n", "PATH=@/bin\n"), ("=/usr/local/bin/", "=@/bin/"), ("/usr/local/libexec/PiUtilities/raspi-config-helper", "@/bin/helper"), ("/usr/local/libexec/PiUtilities/join-wifi.sh", "@/bin/join-wifi.sh"), ("/etc/default", "@/etc"), ("/etc/sudoers.d", "@/etc"), ("NOTE=/var/db/", "NOTE=@/db/"), ("AUTOMATIC=/Library/Preferences/", "AUTOMATIC=@/"),
                              ("FIRMWARE_ROOT=/usr/local/lib/firmware/raspberrypi/bootloader-2712", "FIRMWARE_ROOT=@/images"), ("FIRMWARE_BACKUP_DIR=/usr/local/var", "FIRMWARE_BACKUP_DIR=@/var"), ("/dev/tty", "@/tty"), ("-user root", f"-user {os.getuid()}")):
                 text = text.replace(old, new.replace("@", str(self.place)))
             # Nothing of this Mac's own may be left in it, but for reading.

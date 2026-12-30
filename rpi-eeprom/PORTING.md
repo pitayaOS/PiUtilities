@@ -23,7 +23,7 @@ sudo rpi-eeprom-update -r         # change your mind before the restart
 | `-b` | Mounts the partition, and leaves it mounted |
 | `-L`, `-P` | Only here: the image of the version that runs or waits, and the settings of an update that waits |
 | `-u`, `-i` | `-u` is an error, as there is no VL805. `-i` does nothing, as there is no package to check |
-| A/B updates, `flashrom`, `recovery.bin` | Not here |
+| A/B updates, `flashrom`, `recovery.bin` | Not here. An update from macOS leaves one whole image: `rpi-eeprom-ab partition-status` says afterwards that A/B partitioning is not being used, until Linux makes the next A/B update |
 | Signed boot, Raspberry Pi 4 | Not here |
 
 **If the power fails while the bootloader updates itself, the Raspberry Pi may not start any more.** That is so on Linux too with this kind of update. Raspberry Pi Imager makes an SD card that brings the bootloader back: Misc utility images, Bootloader.

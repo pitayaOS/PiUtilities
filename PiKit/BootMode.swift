@@ -61,24 +61,18 @@ public struct BootModeStatus: Hashable, Sendable {
         self.obstacle = obstacle
     }
 
-    /// What draws windows, and is off with the text console. logind opens the login window.
-    static let windowServices = ["com.apple.WindowServer", "com.apple.loginwindow", "com.apple.logind"]
     static let textService = "com.apple.getty"
 
-    /// From `launchctl print-disabled system`. What is not in it is as Apple ships it: the text login off, the others on. `nil` if this is not its answer.
-    init?(disabled: String, obstacle: Obstacle) {
+    /// From `launchctl print-disabled system`, where Apple's text login is off if nothing is said, and from whether `boot-mode` has its lines in `SystemBootMode.startScript`. `nil` if this is not launchctl's answer.
+    /// Those lines look for the command, so without it the desktop comes: that is at most half set.
+    init?(disabled: String, hasStartScript: Bool, obstacle: Obstacle) {
         guard disabled.contains("disabled services = {") else {
             return nil
         }
-        func isOn(_ name: String) -> Bool? {
-            guard let line = disabled.split(separator: "\n").first(where: { $0.contains("\"\(name)\" =>") }) else {
-                return nil
-            }
-            return line.hasSuffix("=> enabled") || line.hasSuffix("=> false")
-        }
-        let windows = Set(Self.windowServices.map { isOn($0) ?? true })
+        let line = disabled.split(separator: "\n").first { $0.contains("\"\(Self.textService)\" =>") }
+        let hasTextLogin = line?.hasSuffix("=> enabled") == true || line?.hasSuffix("=> false") == true
         // A text login beside the desktop may be somebody's own, on a serial port.
-        self.init(next: windows == [true] ? .set(.desktop) : windows == [false] && isOn(Self.textService) == true ? .set(.console) : .mixed, now: nil, obstacle: obstacle)
+        self.init(next: !hasStartScript ? .set(.desktop) : hasTextLogin && obstacle != .missing ? .set(.console) : .mixed, now: nil, obstacle: obstacle)
     }
 
     /// `nil` if this is not its answer. The first two lines are always there. An older one says nothing about the next start's keyboard, and then there is none, and nothing about the screen.
@@ -148,36 +142,39 @@ extension BootModeSource {
     }
 }
 
-/// The command `boot-mode`, which belongs to root and does the work. It is a script of its own and not part of this repository.
+/// The command `boot-mode`, which belongs to root and does the work. It is a script of its own, and not in the installation yet.
 ///
 /// `boot-mode status` prints first `next: desktop`, `console`, `mixed` or `unknown`, then `now: ` with one of the two modes or another word. After these there can be
 /// `keyboard-next: on`, `screen: off` and `autologin: ` with a user or `off`. `boot-mode desktop` and `boot-mode console [--autologin <user>]` set what comes with the
 /// next start. They end with 0, with 2 for wrong arguments, 4 without root, and otherwise with the reason as an error.
 ///
-/// The loader is the program that starts macOS on the Pi. It can turn the keyboard on for the text console, and is
-/// asked to by the file TEXTMODE.TXT, "the note", on the partition that it names in the boot argument `textmode-note=`.
+/// The loader is the program that starts macOS on the Pi. It can turn the keyboard on for the text console, if macOS's settings (nvram) have `pitaya-text=1`,
+/// and says so with `pitaya-text` in the device tree's node `/chosen`.
 public struct SystemBootMode: BootModeSource {
-    /// Not in /usr/local, which belongs to the user on many a Mac with Homebrew.
-    public static let path = "/Library/PiUtilities/boot-mode"
-    /// What a person types to get the desktop back.
-    public static let wayBack = "sudo \(path) desktop"
+    /// On a Mac where /usr/local belongs to a user it is not used, as that user could change it.
+    public static let path = "/usr/local/libexec/PiUtilities/boot-mode"
+    /// What brings the desktop back with the next start, in one line. At the text console itself the menus of raspi-config are easier: their name has one sign that is not a letter.
+    public static let wayBack = "sudo raspi-config nonint do_boot_target B2"
     /// The same if the command is gone, or if others can change it: nobody should run it with sudo then.
-    /// With a loader that knows the note, a line that fails can leave each key twice on the desktop. Then the next restart is right.
-    public static var wayBackMayDoubleKeys: Bool { wayBackByHand.contains("TEXTMODE") }
-    public static var wayBackByHand: String { wayBackByHand(bootArguments: SystemBoard.systemString("kern.bootargs") ?? "") }
+    /// The last line can fail, and then each key may come twice on the desktop. The next restart is right again.
+    public static var wayBackMayDoubleKeys: Bool { wayBackByHand.contains("pitaya-text") }
+    public static var wayBackByHand: String {
+        wayBackByHand(hasStartScript: isOurs(startScript), mayHaveKeyboard: loaderKnowsKeyboard(SystemBoard.deviceTree("/chosen")["pitaya-text"]) || SystemBoard.deviceTree("/options")["pitaya-text"] != nil)
+    }
 
-    /// boot-mode.keys.plist is a job for launchd that some versions of boot-mode install, for a keyboard. The note TEXTMODE.TXT asks for the keyboard at the text console, where the desktop would get each key
-    /// twice. It is on the partition that the loader names, on the drive that macOS runs from; a loader that names none does not know the note.
-    static func wayBackByHand(bootArguments: String) -> String {
-        var lines = BootModeStatus.windowServices.map { "sudo launchctl enable system/" + $0 }
-            + ["sudo launchctl disable system/" + BootModeStatus.textService, "sudo rm -f /Library/LaunchDaemons/boot-mode.keys.plist"]
-        let number = bootArguments.split(separator: " ").last { $0.hasPrefix("textmode-note=") }?.dropFirst(14)
-        if let number, number.wholeMatch(of: /[1-9][0-9]{0,2}/) != nil {
-            lines += ["s=$(diskutil info -plist / | plutil -extract APFSPhysicalStores.0.APFSPhysicalStore raw -o - -); d=${s%s*}s\(number); echo \"$d\"",
-                      "sudo diskutil mount \"$d\"; f=$(diskutil info -plist \"$d\" | plutil -extract MountPoint raw -o - -)/TEXTMODE.TXT; ls -l \"$f\"",
-                      "sudo rm \"$f\""]
-        }
-        return lines.joined(separator: "\n")
+    /// launchd runs it before all services, if it is there. `boot-mode` puts lines there that keep the login window away.
+    static let startScript = "/etc/rc.server"
+    /// Somebody else's stays.
+    static func isOurs(_ path: String) -> Bool {
+        (try? String(contentsOfFile: path, encoding: .utf8))?.split(separator: "\n").dropFirst().first?.hasPrefix("# Of boot-mode, PiUtilities") == true
+    }
+
+    /// A 1 of 32 bits, the lowest byte first, as `boot-mode` takes it. Images have a 0 there for a loader that can't do it.
+    static func loaderKnowsKeyboard(_ property: Any?) -> Bool { property as? Data == Data([1, 0, 0, 0]) }
+
+    /// `pitaya-text` asks for the keyboard at the text console, where the desktop would get each key twice.
+    static func wayBackByHand(hasStartScript: Bool, mayHaveKeyboard: Bool) -> String {
+        ((hasStartScript ? ["sudo rm " + startScript] : []) + ["sudo launchctl disable system/" + BootModeStatus.textService] + (mayHaveKeyboard ? ["sudo nvram -d pitaya-text"] : [])).joined(separator: "\n")
     }
 
     public enum Access: Hashable, Sendable {
@@ -206,7 +203,7 @@ public struct SystemBootMode: BootModeSource {
         let isThere = lstat(path, &info) == 0
         guard isThere, Self.isSafe(path, owner: owner), let result = CommandResult(of: path, ["status"]) else {
             // What was set stays, also without the command.
-            let status = CommandResult(of: "/bin/launchctl", ["print-disabled", "system"]).flatMap { BootModeStatus(disabled: $0.output, obstacle: isThere ? .notSafe : .missing) }
+            let status = CommandResult(of: "/bin/launchctl", ["print-disabled", "system"]).flatMap { BootModeStatus(disabled: $0.output, hasStartScript: Self.isOurs(Self.startScript), obstacle: isThere ? .notSafe : .missing) }
             return !isThere && status?.next == .set(.desktop) ? nil : status
         }
         return BootModeStatus(output: result.output) ?? BootModeStatus(next: .unknown, now: nil)

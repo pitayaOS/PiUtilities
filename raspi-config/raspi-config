@@ -18,6 +18,7 @@ umask 022
 EEPROM_CONFIG=/usr/local/bin/rpi-eeprom-config
 EEPROM_UPDATE=/usr/local/bin/rpi-eeprom-update
 HELPER=/usr/local/libexec/PiUtilities/raspi-config-helper
+JOIN_WIFI=/usr/local/libexec/PiUtilities/join-wifi.sh
 
 if [ ! -x "$HELPER" ]; then
   echo "raspi-config: $HELPER is missing. Please install PiUtilities again" >&2
@@ -760,13 +761,14 @@ read_eeprom_config() {
 }
 
 # Takes lines out of the bootloader's settings and puts one in: file, pattern, new lines
+# If it fails, neither file stays behind, as the settings are in both.
 change_lines() {
   # Some of the bootloader's settings are for root alone, so the new file has to be one of mktemp's, too.
-  CHANGED="$(mktemp)" || return 1
+  CHANGED="$(mktemp)" || { rm -f "$1"; return 1; }
   grep -v -E "$2" "$1" > "$CHANGED"
-  [ $? -le 1 ] || { rm -f "$CHANGED"; return 1; }
-  [ -z "$3" ] || printf '%s\n' "$3" >> "$CHANGED"
-  mv -f "$CHANGED" "$1"
+  if [ $? -le 1 ] && { [ -z "$3" ] || printf '%s\n' "$3" >> "$CHANGED"; } && mv -f "$CHANGED" "$1"; then return 0; fi
+  rm -f "$CHANGED" "$1"
+  return 1
 }
 
 apply_eeprom_config() {
@@ -857,10 +859,10 @@ do_boot_order() {
     read_eeprom_config || return 1
     change_lines "$EECFG" "^(SD_BOOT_MAX_RETRIES|NET_BOOT_MAX_RETRIES)" "" || return 1
     if grep -q "^BOOT_ORDER=" "$EECFG"; then
-      CHANGED="$(mktemp)" || return 1
-      sed -e "s/^BOOT_ORDER=.*/BOOT_ORDER=${ORD}/" "$EECFG" > "$CHANGED" && mv -f "$CHANGED" "$EECFG" || return 1
+      CHANGED="$(mktemp)" || { rm -f "$EECFG"; return 1; }
+      sed -e "s/^BOOT_ORDER=.*/BOOT_ORDER=${ORD}/" "$EECFG" > "$CHANGED" && mv -f "$CHANGED" "$EECFG" || { rm -f "$CHANGED" "$EECFG"; return 1; }
     else
-      printf '[all]\nBOOT_ORDER=%s\n' "$ORD" >> "$EECFG"
+      printf '[all]\nBOOT_ORDER=%s\n' "$ORD" >> "$EECFG" || { rm -f "$EECFG"; return 1; }
     fi
     apply_eeprom_config || return 1
     if [ "$INTERACTIVE" = True ]; then
@@ -988,20 +990,30 @@ do_wifi_ssid_passphrase() {
     fi
   fi
 
-  networksetup -setairportpower "$IFACE" on
-  # It ends with 0 even if it has failed, and says so only in words.
-  if [ -n "$PASSPHRASE" ]; then
-    SAID="$(networksetup -setairportnetwork "$IFACE" "$SSID" "$PASSPHRASE" 2>&1)"
-  else
-    SAID="$(networksetup -setairportnetwork "$IFACE" "$SSID" 2>&1)"
+  # One line each, as the script reads them.
+  case "$SSID$PASSPHRASE" in *"
+"*) echo "raspi-config: a line break can't be part of the name or the passphrase" >&2; return 1 ;; esac
+  if [ "$(id -u)" -ne 0 ]; then
+    echo "raspi-config: it needs sudo" >&2
+    return 77
   fi
+  if [ "$INTERACTIVE" = True ]; then
+    if [ -n "$(ipconfig getifaddr "$IFACE" 2> /dev/null)" ]; then
+      whiptail --yesno "Joining can take up to three minutes, and the Wi-Fi network of now is gone for a while. If you are connected to this Raspberry Pi over Wi-Fi, the connection may hang or end. If the new network can't be joined, it goes back to the old one.\n\nGo on?" 20 60 2 || return 0
+    fi
+  fi
+  echo "Joining the network. This can take up to three minutes." >&2
+  # It keeps the network for every account, and goes on if the connection to whoever began it ends. The passphrase is in no argument and in no file.
+  SAID="$(printf '%s\n%s\n' "$SSID" "$PASSPHRASE" | "$JOIN_WIFI" /dev/stdin "$IFACE" 2> /dev/null)"
   RET=$?
-  if [ $RET -ne 0 ] || [ -n "$SAID" ]; then
+  if [ $RET -ne 0 ]; then
+    SAID="$(printf '%s\n' "$SAID" | tail -n 1)"
+    SAID="${SAID#join-wifi: }"
     if [ "$INTERACTIVE" = True ]; then
-      whiptail --msgbox "Failed to set SSID or passphrase" 20 60
+      whiptail --msgbox "Failed to set SSID or passphrase.\n\n$SAID" 20 60
       return 0
     fi
-    [ -z "$SAID" ] || echo "$SAID" >&2
+    echo "raspi-config: ${SAID:-the network could not be joined}" >&2
     return 1
   fi
 }

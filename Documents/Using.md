@@ -18,8 +18,11 @@ On a Pi, most of it needs drivers, which are projects of their own. Without a dr
 - Nothing here changes the processor's speed.
 - The bootloader is changed only if all of its settings can be read, which needs a new BroadcomBCM2712Mailbox, and only on a Pi that starts from the drive with macOS, with no second drive of the same kind.
 - **If the power fails while the bootloader updates itself after a restart, the Pi may not start any more.** That is so on Raspberry Pi OS too, without its A/B updates. A card made with Raspberry Pi Imager restores it.
+- If Raspberry Pi OS has set up A/B updates of the bootloader on this Pi, a change from macOS takes them away again. The next A/B update there sets them up anew. The settings stay.
 - macOS cannot keep exact times for a program. pigpio's waves are refused with an error; lgpio's waves run, but their times are only rough.
 - With `sudo`, `raspi-config` sets the keyboard and the language for the login window and for new accounts too. That has not been tried on a Raspberry Pi yet.
+- macOS always starts with its desktop. A start with a text console, as Raspberry Pi OS has it, is not possible yet.
+- Changing the Wi-Fi network from the Pi itself has been tried on one, but not over a connection that uses the same Wi-Fi, and not with hidden networks or ones with WPA3 only.
 - Cameras, displays on the display connectors and sound over I2S are not supported.
 - The green light does not flash with the disks.
 

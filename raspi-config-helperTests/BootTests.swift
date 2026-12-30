@@ -33,7 +33,7 @@ struct BootTests {
         let source = SimulatedBootMode(mode == .desktop ? console : desktop)
         let result = run([name, word], source)
         #expect(result.status == 0 && result.output.isEmpty && source.calls == [mode] && source.state?.next == .set(mode))
-        #expect(result.error.contains(SystemBootMode.path + " desktop") == (mode == .console), "how to get back")
+        #expect(result.error.contains(Tool.wayBack) == (mode == .console), "how to get back")
         #expect(run([name, word], source).status == 0 && source.calls.count == 1, "it is set already")
         #expect(run([name, word], source, isRoot: false).status == 0)
     }

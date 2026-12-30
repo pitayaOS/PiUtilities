@@ -114,10 +114,10 @@ if [ "${1:-}" != test ]; then
     rm -rf build/install
     mkdir -p "$install/bin" "$install/libexec/PiUtilities" "$install/share/doc/raspi-config" "$install/share/doc/rpi-eeprom"
     cp "$products"/{vcgencmd,pinctrl,i2cdetect,pigpiod} raspi-config/raspi-config rpi-eeprom/rpi-eeprom-{config,update} "$install/bin"
-    cp "$products/raspi-config-helper" rpi-eeprom/start-partition.sh "$install/libexec/PiUtilities"
+    cp "$products/raspi-config-helper" rpi-eeprom/start-partition.sh raspi-config/join-wifi.sh "$install/libexec/PiUtilities"
     cp raspi-config/{LICENSE,PORTING.md} "$install/share/doc/raspi-config"
     cp rpi-eeprom/{LICENSE,PORTING.md} "$install/share/doc/rpi-eeprom"
-    chmod 755 "$install"/bin/* "$install/libexec/PiUtilities/raspi-config-helper"
+    chmod 755 "$install"/bin/* "$install"/libexec/PiUtilities/{raspi-config-helper,join-wifi.sh}
     # The version of all the commands together, and in the second line the number of what Pi Settings may call: it grows only if something of that changes or goes.
     grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' <(sed -n 1p raspi-config/VERSION) && grep -qE '^[1-9][0-9]*$' <(sed -n 2p raspi-config/VERSION) || { echo "error: raspi-config/VERSION has no version, or no number"; exit 1; }
     cp raspi-config/VERSION "$install/libexec/PiUtilities/version"

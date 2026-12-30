@@ -210,13 +210,18 @@ private struct BootModeSection: View {
             }
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("The text console is a login without windows or a pointer. A change holds from the next start. To get back to the desktop, log in \(bootMode.status?.worksByHand == true ? String(localized: "there or over SSH") : String(localized: "over SSH")) and type:\n\(Text(bootMode.needsWayByHand ? SystemBootMode.wayBackByHand : SystemBootMode.wayBack).monospaced())")
+                Text("The text console is a login without windows or a pointer. A change holds from the next start.")
+                if bootMode.needsWayByHand {
+                    Text("To get back to the desktop, log in \(bootMode.status?.worksByHand == true ? String(localized: "there or over SSH") : String(localized: "over SSH")), type these lines, and restart:\n\(Text(SystemBootMode.wayBackByHand).monospaced())")
+                } else {
+                    Text(Wording.wayBack(byHand: bootMode.status?.worksByHand == true))
+                }
                 if bootMode.needsWayByHand, SystemBootMode.wayBackMayDoubleKeys {
                     Text("If each key comes twice after the restart, restart once more.")
                 }
                 // Typed by hand, nothing would refuse it.
                 if bootMode.status?.autologin != nil, bootMode.mode == .console {
-                    Text("To end the login without a password, type:\n\(Text("sudo \(SystemBootMode.path) console").monospaced())")
+                    Text("To end the login without a password, type:\n\(Text("sudo raspi-config nonint do_boot_behaviour B1").monospaced())")
                 }
             }
             .foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)

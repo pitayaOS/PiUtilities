@@ -188,7 +188,7 @@ extension Wording {
         } else if !status.hasScreen {
             String(localized: "The text console doesn't come to the screen, because of how this Mac starts: only to the serial port.")
         } else if status.hasKeyboard {
-            String(localized: "It is a login without windows. A keyboard on USB works there, always with the US layout. Type your password as on a US keyboard, whatever is printed on yours: with a German one, y and z are swapped. Characters such as ä or ß can't be typed.")
+            String(localized: "It is a login without windows. A keyboard on USB works there, always with the US layout. Type your password as on a US keyboard, whatever is printed on yours: with a German one, y and z are swapped, and - is the key to the right of 0. Characters such as ä or ß can't be typed.")
         } else if status.next == .set(.console) {
             String(localized: "As it is now, no keyboard will work at the text console after the next start. You would need SSH to log in.")
         } else {
@@ -196,10 +196,16 @@ extension Wording {
         }
     }
 
+    /// In words that can be followed at the text console, with nothing but a monitor and a keyboard.
+    static func wayBack(byHand: Bool) -> String {
+        byHand ? String(localized: "To get back to the desktop, log in there or over SSH, type “sudo raspi-config” and press Return. Choose System Options, Boot and Desktop, then Finish, and let it restart.")
+            : String(localized: "To get back to the desktop, log in over SSH, type “sudo raspi-config” and press Return. Choose System Options, Boot and Desktop, then Finish, and let it restart.")
+    }
+
     static func text(_ question: BootModeController.Question) -> String {
         // Where nobody is brought anyway, SSH does not help.
         let concerns = question.concerns.filter { question.status.allowsConsole || $0.isObstacle(worksByHand: true) }
-        let last = question.canGoOn ? [String(localized: "To get back, log in there or over SSH and type:\n\(SystemBootMode.wayBack)")] : []
+        let last = question.canGoOn ? [wayBack(byHand: true)] : []
         return ([login(question.status)] + concerns.map(text) + last).joined(separator: "\n\n")
     }
 }

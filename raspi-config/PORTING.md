@@ -10,8 +10,10 @@
 |---|---|
 | What has no counterpart | The menu shows one sentence about why. With `nonint` it is an error with the exit status 69, and nothing is changed |
 | `do_change_pass` | macOS asks for the old password too, so that the login keychain gets the new one |
+| `do_boot_target`, `do_boot_behaviour` | The desktop only. macOS can't start with a text console on a Raspberry Pi yet: its window system starts all the same, and takes the screen and the keyboard. Asked for one, it says so and ends with 69 |
 | `do_autologin`, `do_boot_behaviour` | macOS asks for the password of the account when it switches the automatic login on |
 | `do_hostname` | It holds at once, without a restart |
+| `do_wifi_ssid_passphrase` | `join-wifi.sh` does it, with macOS's own `networksetup`. The network is kept for every account and joined at the login window too. A wrong password doesn't replace one that works. It can take up to three minutes, and if it fails, the Mac goes back to the network it was on. raspi-config hands the password on in no argument and in no file. With `nonint` it is a part of your own command, and there others on the Mac can see it while it runs, as on Raspberry Pi OS. The menu doesn't have that |
 | `do_change_timezone` | Also switches off that macOS sets the time zone by the place, as it would take the chosen one back |
 | `do_blanking 0` | Ten minutes, as on Raspberry Pi OS, unless a time is set already |
 | `do_configure_keyboard`, `do_change_locale` | With `sudo` they hold for the whole Mac, as on Linux: for the login window, for new accounts, and for whoever is logged in. Before there is an account, for all that comes |

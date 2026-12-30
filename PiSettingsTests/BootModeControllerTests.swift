@@ -70,7 +70,7 @@ struct BootModeControllerTests {
         let controller = await open(source)
         await controller.choose(.console)
         let question = try #require(controller.question)
-        #expect(!question.canGoOn && !Wording.text(question).contains(SystemBootMode.wayBack))
+        #expect(!question.canGoOn && !Wording.text(question).contains("sudo raspi-config"))
         #expect(source.calls.isEmpty)
     }
 
