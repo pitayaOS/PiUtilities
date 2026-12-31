@@ -1,0 +1,212 @@
+#!/bin/sh
+# Copyright 2026 Alex Garcia
+# SPDX-License-Identifier: Apache-2.0
+#
+# boot-mode status | console | desktop: does macOS start with the login window or with a text login (getty) on the console? Takes effect at the next start.
+#
+#   status    "next: console|desktop|mixed|unknown", what is set for the next start (mixed: half set; unknown: launchd's list cannot be read),
+#             then "now: console|desktop|neither", what runs at the moment, then more lines "name: value". Needs no root
+#             "keyboard: on|off": whether a keyboard types at a text login of THIS start (Apple's own path, boot argument hid-legacy-shim=1); at a desktop: off
+#             "keyboard-next: on|off": whether it will in the next start: in console mode, or, asked before the switch, if "console" is chosen now
+#             "screen: on|off": whether the text login comes to the screen: the loader sees to it, else this start's boot arguments say it (off: serial output on, and no vcmirror=1)
+#             "autologin: off|<user>" and "messages: on|off": what the text login does, see console
+#   console [--autologin <user>] [--messages]   the text login; the window system does not start. --autologin: that account is logged in without a password,
+#             for whoever is at the screen, the keyboard or the serial port. --messages: the kernel's messages go on coming, on the screen and the serial port.
+#             What is not given is off, also if it was on before. It holds until "desktop". In a start with the text login launchd treats root as with System Integrity
+#             Protection off, not every effect of that is known, and macOS's messages, network addresses among them, are on the screen before anybody has logged in
+#   desktop   the login window, as macOS comes. Always writes the whole state, so it also mends a half-set one
+# Ends with 0: done, or status is clear; 1: failed (console then puts back what it changed) or status is unknown; 2: wrong words; 3: status is mixed; 4: needs root.
+#
+# What it changes, with System Integrity Protection on, and the system volume stays as it is:
+# 1. launchd's list of services that are on and off, on the Data volume: getty on; WindowServer, loginwindow and logind off. Three of these are Apple's own, and at an ordinary
+#    start launchd takes their "off" out of the list again, so the desktop comes. It keeps them only in a start that the loader marks for the kernel (text-start in /chosen).
+#    THE PRICE: in such a start launchd treats root as with System Integrity Protection off. Root can switch off, stop and signal Apple's services. Not every effect of that is
+#    known. What the kernel itself protects stays protected, and the next ordinary start is as strict as always.
+# 2. macOS's settings (nvram): pitaya-text-<the first 8 letters of this macOS's volume group>=1 asks the loader for such a start of this macOS, and of no other on the drive. With the mark it passes hid-legacy-shim=1, Apple's own way for a keyboard at the text login, and
+#    -v vcmirror=1, so that the text is on the screen. It takes the word out of what it hands to macOS, so the word counts for ONE start. "console" sets it last of all, the text
+#    login sets it again once in each start, also behind a desktop that came because the power went before that, "desktop" takes it away before all else: with the word alone the login window would come, and get each key twice.
+# 3. One word in /etc/gettytab, before each prompt: "boot-mode prompt", which clears the screen and, if the kernel has the switch kern.consmute, keeps the kernel's messages off it.
+# Refused, with nothing changed: without a loader that can do all of it (pitaya-text = <2> in /chosen; a 1 is an older one, which gives the keyboard alone), without a kernel that
+# knows the mark (kern.text_start), and with FileVault, where launchd could not read its list before somebody has logged in.
+# After "desktop" launchd's list says in words what Apple's own files say (getty off, the others on), also where it had no entry before.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH
+# logind opens the login window, but only at its first run after the start; without a WindowServer that run would end in a crash
+GETTY=com.apple.getty; WINDOWS="com.apple.WindowServer com.apple.loginwindow com.apple.logind"; TAB=/etc/gettytab
+JOB=/Library/LaunchDaemons/boot-mode.keys.plist; RUN=/var/run/boot-mode.word; LOOKED=/var/run/boot-mode.looked; CON=/dev/console   # RUN is there: the next start has the keyboard; macOS empties the folder at each start
+MINE='iM=[^:]*/boot-mode prompt[^:]*:\(al=[^:]*:\)\{0,1\}'
+
+say() { printf '%s\n' "$*"; }
+fail() { say "boot-mode: $*" >&2; }
+
+is_on() {   # <label>: launchd's own list decides; what is not in it is as Apple ships it: getty off, the others on
+    case "$(printf '%s\n' "$list" | grep -F "\"$1\" =>")" in
+        *"=> enabled"* | *"=> false"*) return 0;; *"=> disabled"* | *"=> true"*) return 1;;
+    esac
+    [ "$1" != "$GETTY" ]
+}
+word() { if "$@"; then echo on; else echo off; fi; }
+runs() {   # not for loginwindow: launchd calls it "not running" on a Mac with a desktop
+    launchctl print "system/$1" 2> /dev/null | grep -q '^[[:space:]]*state = running'; }
+
+set_tab() {   # <sed command>: a copy beside gettytab, with its owner and mode, takes its place in one step, so a power cut never leaves half a file; nothing if there is nothing to change
+    new=$(mktemp "$TAB.XXXXXX") || return 1
+    if cp -p "$TAB" "$new" && sed "$1" "$TAB" > "$new" && [ -s "$new" ]; then
+        if cmp -s "$new" "$TAB"; then tab=0; else sync; mv -f "$new" "$TAB"; tab=$?; fi   # not r: that is to_desktop's
+    else tab=1; fi
+    rm -f "$new"; return $tab
+}
+tab_on() {    # only into Apple's entry "default", and not if somebody has an iM of their own there. A boot-mode of another path goes out first: getty runs it as root
+    want="iM=$self prompt$loud:${user:+al=$user:}"
+    [ "$(grep -o "$MINE" "$TAB")" = "$want" ] && return 0
+    tab_off || return 1
+    entry=$(sed -n '/^default:/,/[^\\]$/p' "$TAB")
+    taken=; case "$entry" in *:iM=*) taken=1;; *:al=*) taken=$user;; esac
+    [ -n "$taken" ] || case "$entry" in *:im=*) set_tab "/^default:/,/[^\\\\]\$/s|:im=|:${want}im=|"; return;; esac
+    [ -z "$user" ] || { fail "$TAB has an entry of somebody else's (iM, al) or none of Apple's: no automatic login"; return 1; }
+}
+tab_off() { set_tab "s|$MINE||g"; }
+
+keys_off() { rm -f "$JOB" "$JOB.new"; }   # an older boot-mode had a helper with a job of its own
+
+arg() {   # <name>: its value in this start's boot arguments, the last one if there are several
+    v=; set -f; for a in $(sysctl -n kern.bootargs 2> /dev/null); do case "$a" in "$1="*) v=${a#*=};; esac; done; set +f; printf %s "$v"; }
+shim() { case "$(arg hid-legacy-shim)" in [1-9]*) return 0;; esac; return 1; }
+KEY=$(ioreg -p IODeviceTree -rn chosen -d 1 -k apfs-preboot-uuid 2> /dev/null | sed -n 's/.*"apfs-preboot-uuid" = <"\([0-9A-Fa-f]\{8\}\)-.*/pitaya-text-\1/p' | head -1)   # the loader's word, of this macOS alone
+loads() { [ -n "$KEY" ] && ioreg -p IODeviceTree -rn chosen -d 1 -k pitaya-text 2> /dev/null | grep -q '"pitaya-text" = <02000000>'; }   # it can do all that a text start takes, and macOS can save its settings
+marks() { sysctl -n kern.text_start > /dev/null 2>&1; }   # the kernel knows the mark
+knows() { loads && marks; }
+open_disk() { fdesetup isactive > /dev/null 2>&1; [ $? = 1 ]; }   # 1 is a clear no: FileVault is off
+
+leave() { rm -f "$1"; (set -C; : > "$1"); }   # a file of ours in /var/run, where others than root can write too: always a new one, and never through a link
+no_word() {   # an older loader looks for the word without the volume group
+    for left in $KEY pitaya-text; do [ -z "$(nvram "$left" 2> /dev/null)" ] || nvram -d "$left"; [ -z "$(nvram "$left" 2> /dev/null)" ] || return 1; done; left=$KEY
+}
+keys_next() {   # <0|1>: the keyboard for the next start. nvram -s: at once, and not at some time in the next minutes
+    if [ "$1" = 1 ]; then
+        nvram "$KEY=1" && nvram -s && [ "$(nvram "$KEY" 2> /dev/null | cut -f 2-)" = 1 ] && leave "$RUN"
+    else
+        no_word || return 1
+        nvram -s || ! loads || return 1   # also if the word was gone already: an earlier try may have failed here, and then the drive still has it
+        rm -f "$RUN"
+    fi
+}
+chosen() {   # the text login is what was chosen last, also in an ordinary start: there launchd has taken the three out of its list, but not getty, and our word is still in gettytab. "desktop" takes that word out first of all
+    case "$(mode)" in console | mixed) ;; *) return 1;; esac
+    list=$(launchctl print-disabled system 2> /dev/null); is_on "$GETTY" && grep -qF "iM=$self prompt" "$TAB"
+}
+windows_off() { for s in $WINDOWS; do launchctl disable "system/$s" || return 1; done; }
+word_again() {   # at the prompt, in the background: the loader has used the word up. Once in each start. If the power went before this, the desktop comes, once: then this runs behind it and writes the three again
+    [ ! -e "$RUN" ] || return 0
+    why=
+    for i in 1 2 3 4 5 6; do
+        chosen || return 0
+        if ! knows; then why="the loader or the kernel cannot start with a text login any more"; break; fi
+        fdesetup isactive > /dev/null 2>&1; v=$?   # 0: on. 1: off. Else it has not answered, which can be early in a start
+        if [ $v = 0 ]; then why="FileVault is on"; break; fi   # switched on since: the word alone would leave nobody a keyboard for the password that opens the disk
+        if [ $v = 1 ]; then why=; else why="macOS does not say whether FileVault is off"; fi
+        if [ $v = 1 ] && { [ "$(mode)" = console ] || windows_off && sync; } && keys_next 1 2> /dev/null; then
+            chosen || { keys_next 0; for s in $WINDOWS; do launchctl enable "system/$s"; done; }   # "desktop" came in between
+            return
+        fi
+        sleep 10
+    done
+    [ -e "$RUN.told" ] || printf '\r\nAfter a restart the desktop comes: %s.\r\n' "${why:-macOS could not save the setting for the text login}" > "$CON"
+    leave "$RUN.told"
+}
+no_keys() {   # with Apple's path each connected keyboard is an IOHIKeyboard in the kernel. None after 20 s (a receiver that did not start, for one): say it, once in each start
+    shim && [ ! -e "$LOOKED" ] || return 0
+    for i in 1 2 3 4 5 6 7 8 9 10; do ioreg -r -c IOHIKeyboard -d 1 | grep -q '^+-o' && break; [ $i != 10 ] || printf '\r\nNo keyboard found. Plug it in again. If that does not help, restart.\r\n' > "$CON"; sleep 2; done
+    leave "$LOOKED"
+}
+next_keys() { knows || return 1; [ "$1" != console ] || [ -e "$RUN" ]; }
+
+screen() {   # with serial output on the console is the serial port, and the kernel copies it to the screen only with vcmirror=1; the last of two equal arguments counts
+    ! knows || return 0
+    s=0; v=0; set -f
+    for a in $(sysctl -n kern.bootargs 2> /dev/null); do case "$a" in serial=*) s=${a#*=};; vcmirror=*) v=${a#*=};; esac; done; set +f
+    case "$s" in 0[xX]*) case "${s#??}" in "" | *[!0-9a-fA-F]*) s=0;; esac;; 0* | "" | *[!0-9]*) s=0;; esac
+    [ $((s & 1)) = 0 ] || [ "$v" != 0 ]
+}
+
+# The word in gettytab goes first: while it is there, the prompt takes the text login for what was chosen
+to_desktop() { r=0; tab_off || r=1; for s in $WINDOWS; do launchctl enable "system/$s" || r=1; done; launchctl disable "system/$GETTY" || r=1; keys_off || r=1; return $r; }
+# getty is on before the windows go off: a stop in the middle leaves both, never neither
+# The loader's word comes last, when all the rest is on the disk: without it the desktop comes, but with it alone the login window would get each key twice
+to_console() { tab_on && keys_off && launchctl enable "system/$GETTY" && windows_off && sync && keys_next 1; }
+
+mode() {
+    list=$(launchctl print-disabled system 2> /dev/null) || list=
+    case "$list" in *"disabled services = {"*) ;; *) echo unknown; return;; esac
+    g=$(word is_on "$GETTY"); w=; for s in $WINDOWS; do w="$w$(word is_on "$s") "; done
+    case "$g $w" in "on off off off ") echo console;; "off on on on ") echo desktop;; *) echo mixed;; esac
+}
+safe() {   # <file>: root runs it, so it and every folder above it must be root's, and nobody else may write there, by mode or by an access control list
+    case "$1" in *[!A-Za-z0-9/._-]*) return 1;; esac   # the path goes into gettytab and into sed
+    [ -f "$1" ] && [ ! -L "$1" ] || return 1; f=$1
+    while :; do
+        [ "$(stat -f %u "$f")" = 0 ] && [ -z "$(find "$f" -maxdepth 0 \( -perm -020 -o -perm -002 \))" ] || return 1
+        ls -lde "$f" | grep -qE '^ *[0-9]+: .* allow .*(write|append|add_file|add_subdirectory|delete_child|delete|chown)' && return 1
+        [ "$f" != / ] || return 0; f=$(dirname "$f")
+    done
+}
+need_root() { [ "$(id -u)" = 0 ] || { fail "needs root: sudo $0 $1"; exit 4; }; }
+
+self=$(cd "$(dirname "$0")" && pwd -P)/boot-mode
+user=; loud=; bad=0; word=${1:-}; [ $# = 0 ] || shift
+while [ $# -gt 0 ]; do
+    case "$word $1" in
+        "console --messages") loud=" --messages";;
+        "console --autologin") user=${2:-}; [ $# -gt 1 ] && shift; case "$user" in "" | -* | *[!A-Za-z0-9._-]*) bad=1;; esac;;
+        "prompt --messages") loud=" --messages";;
+        *) bad=1;;
+    esac
+    shift
+done
+[ -n "$word" ] && [ $bad = 0 ] || { sed -n '5,18s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+case "$word" in
+    status)
+        m=$(mode); say "next: $m"; list=$(launchctl print-disabled system 2> /dev/null)
+        if pgrep -x WindowServer > /dev/null; then say "now: desktop"; elif runs "$GETTY"; then say "now: console"; else say "now: neither"; fi
+        [ "$m" != unknown ] || { fail "launchd's list of services cannot be read"; exit 1; }
+        for s in "$GETTY" $WINDOWS; do say "$s: $(word is_on "$s")"; done
+        p=$(grep -o "$MINE" "$TAB")
+        if [ -z "$p" ]; then say "clean prompt: off"; elif [ "${p#"iM=$self prompt"}" = "$p" ]; then say "clean prompt: on, by another copy, $p: run console or desktop again with this one"; elif sysctl -n kern.consmute > /dev/null 2>&1; then say "clean prompt: on"; else say "clean prompt: on, but this kernel cannot keep its messages away"; fi
+        say "keyboard: $(word shim)"; say "keyboard-next: $(word next_keys "$m")"
+        say "screen: $(word screen)"
+        case "$p" in *:al=*) p2=${p##*:al=}; say "autologin: ${p2%:}";; *) say "autologin: off";; esac
+        case "$p" in "" | *" --messages:"*) say "messages: on";; *) if sysctl -n kern.consmute > /dev/null 2>&1; then say "messages: off"; else say "messages: on"; fi;; esac
+        [ "$m" != mixed ] || exit 3;;
+    console)
+        need_root console
+        safe "$self" || { fail "$self or a folder above it could be changed by somebody who is not root, and getty would run it as root. It and its folders have to belong to root"; exit 1; }
+        if [ -n "$user" ]; then
+            n=$(id -u "$user" 2> /dev/null) || { fail "there is no account $user"; exit 1; }
+            [ "$n" != 0 ] || { fail "no automatic login as root"; exit 1; }
+        fi
+        loads || { fail "this loader cannot start macOS with a text login, or macOS cannot save its settings. Nothing was changed"; exit 1; }
+        marks || { fail "this kernel cannot start macOS with a text login. Nothing was changed"; exit 1; }
+        open_disk || { fail "FileVault is on, or macOS does not say that it is off. A text login is not possible with it. Nothing was changed"; exit 1; }
+        say "In a start with the text login macOS's launchd treats root as with System Integrity Protection off, and not every effect of that is known. The next start with the desktop is as strict as always"
+        say "While macOS starts, its messages, network addresses among them, are on the screen before anybody has logged in"
+        if to_console && [ "$(mode)" = console ]; then sync; say "console, from the next start on. Back: sudo $self desktop"
+        else
+            fail "it did not work, back to the desktop"
+            keys_next 0 || fail "the setting for the text login's keyboard is still there, and each key would come twice. Type: sudo nvram -d $left; sudo nvram -s"
+            to_desktop && sync || fail "only a part was put back. Type: sudo $self desktop"
+            exit 1
+        fi;;
+    desktop)
+        need_root desktop
+        keys_next 0 || { fail "nothing was changed: the setting for the text login's keyboard is still there, and the login window would get each key twice. Take it away, then try again: sudo nvram -d $left; sudo nvram -s"; exit 1; }
+        to_desktop; r=$?
+        # Once more: the prompt's job in the background may have set it just before launchd's list changed
+        keys_next 0 || { fail "the desktop is set, but so is the text login's keyboard, and each key would come twice. Type: sudo nvram -d $left; sudo nvram -s"; exit 1; }
+        if [ $r = 0 ] && [ "$(mode)" = desktop ]; then sync; sysctl kern.consmute=0 > /dev/null 2>&1; say "desktop, from the next start on"; else fail "it did not work: $(mode)"; exit 1; fi;;
+    prompt)   # getty calls this
+        if [ "$(id -u)" = 0 ]; then
+            if [ -n "$loud" ]; then sysctl kern.consmute=0; else sysctl kern.consmute=1; fi > /dev/null 2>&1   # a kernel without it: nothing
+            { trap '' HUP INT; word_again; no_keys; } > /dev/null 2>&1 &
+        fi
+        printf '\033[H\033[2J';;
+    *) fail "unknown word: $word"; exit 2;;
+esac

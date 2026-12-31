@@ -210,7 +210,7 @@ private struct BootModeSection: View {
             }
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("The text console is a login without windows or a pointer. A change holds from the next start.")
+                Text("The text console is a login without windows or a pointer. A change holds from the next start until you change it again.")
                 if bootMode.needsWayByHand {
                     Text("To get back to the desktop, log in \(bootMode.status?.worksByHand == true ? String(localized: "there or over SSH") : String(localized: "over SSH")), type these lines, and restart:\n\(Text(SystemBootMode.wayBackByHand).monospaced())")
                 } else {

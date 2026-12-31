@@ -177,7 +177,7 @@ extension Wording {
         case .noRemoteLogin: String(localized: "Remote Login, which is SSH, is off. Turn it on in System Settings, under General > Sharing.")
         case .notAllowed: String(localized: "Remote Login, which is SSH, is on, but not for your account. Add it in System Settings, under General > Sharing.")
         case .unknownUser: String(localized: "Nobody knows which account you will log in with.")
-        case .fileVault: String(localized: "FileVault is on, or macOS doesn't say that it is off. The text console isn't tested with FileVault, so it can't be chosen.")
+        case .fileVault: String(localized: "FileVault is on, or macOS doesn't say that it is off. The text console isn't possible with FileVault.")
         }
     }
 
@@ -196,6 +196,11 @@ extension Wording {
         }
     }
 
+    /// Said to everybody before they choose it: it is less strict.
+    static var protection: String {
+        String(localized: "In a start with the text console, root can do more than macOS normally allows: switch off, stop and signal Apple's own services, as with System Integrity Protection off. Not every effect of that has been checked. The next start with the desktop is as strict as always.\n\nWhile macOS starts, its messages, network addresses among them, are on the screen before anybody has logged in.")
+    }
+
     /// In words that can be followed at the text console, with nothing but a monitor and a keyboard.
     static func wayBack(byHand: Bool) -> String {
         byHand ? String(localized: "To get back to the desktop, log in there or over SSH, type “sudo raspi-config” and press Return. Choose System Options, Boot and Desktop, then Finish, and let it restart.")
@@ -205,7 +210,7 @@ extension Wording {
     static func text(_ question: BootModeController.Question) -> String {
         // Where nobody is brought anyway, SSH does not help.
         let concerns = question.concerns.filter { question.status.allowsConsole || $0.isObstacle(worksByHand: true) }
-        let last = question.canGoOn ? [wayBack(byHand: true)] : []
+        let last = question.canGoOn ? [protection, wayBack(byHand: true)] : []
         return ([login(question.status)] + concerns.map(text) + last).joined(separator: "\n\n")
     }
 }

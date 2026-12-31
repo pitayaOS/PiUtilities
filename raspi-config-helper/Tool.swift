@@ -140,6 +140,9 @@ struct Tool {
         return [aboutTheKeyboard(status)] + concerns.filter { status.allowsConsole || $0.isObstacle(worksByHand: true) }.map(text) + ["So nothing was changed"] + wayBack
     }
 
+    /// Said to everybody who is brought there: it is less strict, and they have to know.
+    static let aboutTheProtection = "In a start with the text console root can do more than macOS normally allows: switch off, stop and signal Apple's own services, as with System Integrity Protection off. Not every effect of that has been checked. The next start with the desktop is as strict as always. While macOS starts, its messages, network addresses among them, are on the screen before anybody has logged in"
+
     static let wayBack = "To get back, type: sudo raspi-config. Choose System Options, Boot and Desktop, then Finish, and restart. In one line: \(SystemBootMode.wayBack), and restart"
 
     static func aboutTheLogin(_ user: String) -> String {
@@ -156,7 +159,7 @@ struct Tool {
         case .noRemoteLogin: "Remote Login, which is SSH, is off. Turn it on in System Settings, General > Sharing."
         case .notAllowed: "Remote Login, which is SSH, is on, but not for this account. Add it in System Settings, General > Sharing."
         case .unknownUser: "Root started this, and nobody knows which account will log in. Start it with sudo from that account."
-        case .fileVault: "FileVault is on, or macOS does not say that it is off. The text console is not tested with FileVault, and is not switched on with it."
+        case .fileVault: "FileVault is on, or macOS does not say that it is off. The text console is not possible with FileVault."
         }
     }
 
@@ -213,7 +216,7 @@ struct Tool {
         let status = bootMode.status()
         var notes: [String] = []
         if status == nil, choice.mode == .console {
-            return ends(Self.notHere, ["\(name) is not here: macOS cannot start with a text console on a Raspberry Pi yet"])
+            return ends(Self.notHere, ["\(name) is not here: \(SystemBootMode.path) is not installed"])
         }
         // Without the command, and with nothing left of it, macOS has its desktop anyway.
         if let status {
@@ -231,7 +234,7 @@ struct Tool {
                 if let refusal = Self.refusal(status, concerns) {
                     return ends(Self.notHere, refusal + Self.aboutTheLoginThatStays(status))
                 }
-                notes = [Self.aboutTheKeyboard(status)] + ((isSet ? status.autologin : autologin).map { [Self.aboutTheLogin($0)] } ?? []) + concerns.map(Self.text) + [Self.wayBack]
+                notes = [Self.aboutTheKeyboard(status), Self.aboutTheProtection] + ((isSet ? status.autologin : autologin).map { [Self.aboutTheLogin($0)] } ?? []) + concerns.map(Self.text) + [Self.wayBack]
             }
             if !isSet {
                 do throws(BootModeError) {
@@ -267,6 +270,8 @@ struct Tool {
         case "get_hostname": return mac.hostName.map(Answer.text) ?? .notHere("this Mac has no name in the local network")
         case "get_ssh": return mac.isOn(.remoteLogin).map(Answer.isOn) ?? .notHere("macOS did not say whether Remote Login is on")
         case "get_vnc": return mac.isOn(.screenSharing).map(Answer.isOn) ?? .notHere("macOS did not say whether Screen Sharing is on")
+        // raspi-config asks with it before it changes anything, and not a second time after it.
+        case "about_text_console": return .text(Self.aboutTheProtection)
         case "get_boot_cli": return start { mode, _ in .isOn(mode == .console) }
         case "get_autologin_cli": return start { mode, status in mode == .console ? Self.textLogin(status) : .isOn(false) }
         case "get_autologin_desktop": return automaticLogin

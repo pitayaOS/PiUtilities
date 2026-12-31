@@ -114,10 +114,10 @@ if [ "${1:-}" != test ]; then
     rm -rf build/install
     mkdir -p "$install/bin" "$install/libexec/PiUtilities" "$install/share/doc/raspi-config" "$install/share/doc/rpi-eeprom"
     cp "$products"/{vcgencmd,pinctrl,i2cdetect,pigpiod} raspi-config/raspi-config rpi-eeprom/rpi-eeprom-{config,update} "$install/bin"
-    cp "$products/raspi-config-helper" rpi-eeprom/start-partition.sh raspi-config/join-wifi.sh "$install/libexec/PiUtilities"
+    cp "$products/raspi-config-helper" rpi-eeprom/start-partition.sh boot-mode/boot-mode raspi-config/join-wifi.sh "$install/libexec/PiUtilities"
     cp raspi-config/{LICENSE,PORTING.md} "$install/share/doc/raspi-config"
     cp rpi-eeprom/{LICENSE,PORTING.md} "$install/share/doc/rpi-eeprom"
-    chmod 755 "$install"/bin/* "$install"/libexec/PiUtilities/{raspi-config-helper,join-wifi.sh}
+    chmod 755 "$install"/bin/* "$install"/libexec/PiUtilities/{raspi-config-helper,boot-mode,join-wifi.sh}
     # The version of all the commands together, and in the second line the number of what Pi Settings may call: it grows only if something of that changes or goes.
     grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' <(sed -n 1p raspi-config/VERSION) && grep -qE '^[1-9][0-9]*$' <(sed -n 2p raspi-config/VERSION) || { echo "error: raspi-config/VERSION has no version, or no number"; exit 1; }
     cp raspi-config/VERSION "$install/libexec/PiUtilities/version"
@@ -166,7 +166,13 @@ for python in /opt/homebrew/bin/python3 build/libraries/bin/python; do
         part_jobs+=($!)
     done
 done
+# With a launchctl and an nvram of its own, so nothing of this Mac is changed.
+mode_job=""
+if [ "${#pythons[@]}" -gt 0 ]; then perl -e 'alarm 120; exec @ARGV or die' bash boot-mode/test.sh > build/logs/boot-mode.log 2>&1 & mode_job=$!; fi
 failed=0
+if [ -n "$mode_job" ]; then
+    if wait "$mode_job" && [ "$(tail -1 build/logs/boot-mode.log)" = "ALL OK" ]; then echo "boot-mode: $(grep -c '^ok ' build/logs/boot-mode.log) checks, OK"; else echo "boot-mode: FAILED, see build/logs/boot-mode.log"; grep '^BAD' build/logs/boot-mode.log | head -20 || true; failed=1; fi
+fi
 for index in "${!part_jobs[@]}"; do
     log="build/logs/${parts[$index]/ /-}.log"
     if wait "${part_jobs[$index]}" && grep -qE '^Ran [1-9][0-9]* tests?' "$log" && [[ "$(tail -1 "$log")" = OK* ]]; then

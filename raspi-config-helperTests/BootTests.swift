@@ -34,6 +34,8 @@ struct BootTests {
         let result = run([name, word], source)
         #expect(result.status == 0 && result.output.isEmpty && source.calls == [mode] && source.state?.next == .set(mode))
         #expect(result.error.contains(Tool.wayBack) == (mode == .console), "how to get back")
+        #expect(result.error.contains("raspi-config: \(Tool.aboutTheProtection)\n") == (mode == .console), "raspi-config takes this very line out if it has asked before")
+        #expect(run(["about_text_console"], source).output == Tool.aboutTheProtection + "\n" && Tool.aboutTheProtection.contains("network addresses") && !Tool.aboutTheProtection.contains("\n"))
         #expect(run([name, word], source).status == 0 && source.calls.count == 1, "it is set already")
         #expect(run([name, word], source, isRoot: false).status == 0)
     }

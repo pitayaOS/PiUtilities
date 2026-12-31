@@ -158,6 +158,16 @@ class RaspiConfigTests(unittest.TestCase):
             self.assertTrue(self.error.endswith(f"raspi-config: {line}\n"), self.error)
             self.assertNotIn("secret123", self.output + self.error)
         self.assertEqual((self.nonint("do_wifi_ssid_passphrase", "a\nb", "secret123"), self.calls), (1, []))
+        # An installation that isn't whole, or has the wrong rights, is named: seen on a Pi.
+        script = self.place / "bin/join-wifi.sh"
+        target = script.readlink()
+        script.unlink()
+        script.write_text("#!/bin/sh\n")
+        for gone in (False, True):
+            if gone: script.unlink()
+            self.assertEqual((self.nonint("do_wifi_ssid_passphrase", "Net", "secret123"), self.calls), (1, []))
+            self.assertIn("join-wifi.sh is missing or can't be started", self.error)
+        script.symlink_to(target)
         # In the menu: whoever is on Wi-Fi now is told before that it can cut them off, and can still turn back.
         joins, failed, now = ["join-wifi.sh", "/dev/stdin", "en0"], {"join-wifi.sh": ["join-wifi: not joined\n", 4]}, {"ipconfig getifaddr en0": "192.0.2.7\n"}
         for answers, says, asked, joined, told in (([0, 1], now, True, True, False), ([1, 1], now, True, False, False), ([1], {}, False, True, False), ([0, 0, 1], {**now, **failed}, True, True, True)):
@@ -175,6 +185,21 @@ class RaspiConfigTests(unittest.TestCase):
         self.assertEqual((self.nonint("do_boot_behaviour", "B3", knows={"get_autologin_desktop": "0"}), self.calls), (1, ["helper nonint do_boot_target B2", "sysadminctl -autologin off"]))
         self.assertEqual((self.nonint("do_boot_behaviour", "B1"), self.calls), (0, ["helper nonint do_boot_behaviour B1"]))
         self.assertEqual(self.nonint("do_boot_target", "B9", says={"helper nonint do_boot_target B9": ["", 1]}), 1)
+
+    def test_text_console(self):
+        """What it costs is asked before anything is changed, and not said twice."""
+        price, change = "It costs something", "helper nonint do_boot_target B1 Console"
+        said = {change: f"raspi-config: {price}\nraspi-config: the way back\n"}
+        for answers, knows, asked, changed in (([0, 1], {}, True, True), ([1, 1], {}, True, False), ([1], {"get_boot_cli": "0"}, False, True), ([1], {"about_text_console": 69}, False, False)):
+            with self.subTest(answers=answers, knows=knows):
+                self.run_it(answers=["1 x", "S5 Boot", "B1 Console", *answers], says=said, knows={"about_text_console": price, **knows})
+                texts = ["|".join(one) for one in self.state["boxes"]]
+                self.assertEqual((any(one.startswith("--yesno") and price in one and "--defaultno" in one for one in texts), change in self.calls), (asked, changed))
+                shown = [one for one in texts if one.startswith("--msgbox") and "the way back" in one]
+                self.assertEqual((len(shown), any(price in one for one in shown)), (1 if changed else 0, changed and not asked))
+        self.run_it(answers=["1 x", "S5 Boot", "B2 Desktop", 1], knows={"get_boot_cli": "0"})
+        self.assertFalse(any(one[0] == "--yesno" and "text console" in "".join(one) for one in self.state["boxes"]), "the way back costs nothing")
+        self.assertIn("helper nonint do_boot_target B2 Desktop", self.calls)
 
     def test_admin_password(self):
         self.assertEqual(self.nonint("do_sudo_pass", "1"), 0)

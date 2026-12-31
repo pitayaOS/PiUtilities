@@ -151,6 +151,7 @@ struct BootModeControllerTests {
         let controller = await open(source)
         await controller.choose(.console)
         #expect(controller.question?.canGoOn == true && controller.question.map(Wording.text)?.contains("Remote Login") == true)
+        #expect(source.calls.isEmpty && controller.question.map(Wording.text)?.contains(Wording.protection) == true && Wording.protection.contains("network addresses"), "what it costs, before anything is changed")
         source.state?.hasKeyboard = false
         await controller.confirm()
         #expect(source.calls.isEmpty && controller.question?.canGoOn == false, "it has gone while the question was there")
