@@ -329,7 +329,7 @@ extension PinStatus.Holder {
     var title: String {
         switch self {
         case .nobody, .leftBy: String(localized: "Not in Use")
-        case .thisProgram: String(localized: "Pi Settings")
+        case .thisProgram: String(localized: "pitayaOS Settings")
         case .program(let name, _): name
         case .bus(let name): name
         case .system(let name): String(localized: "macOS (\(name))")

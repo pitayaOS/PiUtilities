@@ -117,7 +117,7 @@ with HX711(data=5, clock=6) as scales:
 | `/dev/ttyAMA0`, or `/dev/serial0` on older boards | `/dev/cu.Serial0`, unless macOS's console is there | 14 sends, 15 receives |
 | `/dev/ttyAMA4`, with an overlay | `/dev/cu.Serial4`, without one | 12 sends, 13 receives |
 
-- **"Resource busy"** can mean that another program has the port, that one of its pins is in use, or that you are neither logged in at the screen nor root. The page Pins in Pi Settings shows who has the pins.
+- **"Resource busy"** can mean that another program has the port, that one of its pins is in use, or that you are neither logged in at the screen nor root. The page Pins in pitayaOS Settings shows who has the pins.
 - **Speeds** go from 50 to 921,600 baud, and higher with other values that the chip's clock can make.
 - **RTS and CTS** need `rtscts=True`, and take GPIO 17 and 16 on the first port. For the RTS of an RS-485 board, use a pin of its own with gpiozero.
 - **Keep the port open.** Opening it again within two seconds of closing it has to wait, as on every Mac.

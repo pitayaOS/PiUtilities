@@ -79,7 +79,7 @@ SOFTWARE.
 
 The licences of `raspi-config` and `rpi-eeprom` are in `build/install/usr/local/share/doc`, and stay with the commands.
 
-If you hand out `vcgencmd`, `pinctrl`, `pigpiod`, `PiPins.framework`, `libPiHeader.dylib`, the Python packages or Pi Settings, these notices have to go with them.
+If you hand out `vcgencmd`, `pinctrl`, `pigpiod`, `PiPins.framework`, `libPiHeader.dylib`, the Python packages or pitayaOS Settings, these notices have to go with them.
 
 ## Projects whose interface this one has
 

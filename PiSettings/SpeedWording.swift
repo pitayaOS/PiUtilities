@@ -138,7 +138,7 @@ extension Wording {
         let normal = speed(SpeedPlan.standard)
         switch status {
         case .reading, .standard, .incomplete: return nil
-        case .faster(let limit), .slower(let limit): return String(localized: "The highest speed is \(Self.limit(limit)). It was set by hand in config.txt, and Pi Settings doesn't change that.")
+        case .faster(let limit), .slower(let limit): return String(localized: "The highest speed is \(Self.limit(limit)). It was set by hand in config.txt, and pitayaOS Settings doesn't change that.")
         case .notAsked(let now): return String(localized: "macOS isn't asking for the full speed on this Raspberry Pi, so the processor runs at \(frequency(now)). Nothing is broken.")
         case .below(let now): return String(localized: "The processor runs at \(frequency(now)) at the moment. The reason isn't known.")
         case .unknown(let isDriverMissing): return isDriverMissing ? String(localized: "It can't be read, because the driver \(SystemBoard.clocksDriver) is missing.") : String(localized: "The firmware hasn't told it yet.")
@@ -173,7 +173,7 @@ extension Wording {
 
     static func text(_ obstacle: SpeedController.Obstacle) -> String {
         switch obstacle {
-        case .setByHand: String(localized: "The speed was set by hand in config.txt. Pi Settings doesn't change that.")
+        case .setByHand: String(localized: "The speed was set by hand in config.txt. pitayaOS Settings doesn't change that.")
         case .reading: String(localized: "Reading…")
         case .notAsked: String(localized: "macOS isn't asking for the full speed on this Raspberry Pi, so a higher speed would change nothing.")
         case .lowVoltage: String(localized: "The voltage was too low since the last start. A higher speed needs more power.")

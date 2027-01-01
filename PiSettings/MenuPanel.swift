@@ -33,9 +33,9 @@ struct MenuPanel: View {
                 attention
                 hardware
             }
-            MenuItem(title: String(localized: "Pi Settings…")) { open(nil) }
+            MenuItem(title: String(localized: "pitayaOS Settings…")) { open(nil) }
             // Always here: Command-Q closes only the window.
-            MenuItem(title: String(localized: "Quit Pi Settings"), detail: monitor.identity == nil ? nil : Wording.quitting(stopsFan: fan.isAvailable && fan.choice != .automatic), action: quit)
+            MenuItem(title: String(localized: "Quit pitayaOS Settings"), detail: monitor.identity == nil ? nil : Wording.quitting(stopsFan: fan.isAvailable && fan.choice != .automatic), action: quit)
         }
         .padding(.vertical, 9)
         .frame(width: 308)
@@ -61,7 +61,7 @@ struct MenuPanel: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Pi Settings").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+                Text("pitayaOS Settings").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let temperature = monitor.shown.temperature {
                     Text(Wording.temperature(temperature)).monospacedDigit().foregroundStyle(.secondary)

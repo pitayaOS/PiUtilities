@@ -78,7 +78,7 @@ final class BootloaderController {
         failure = nil
         // Settings are written as a whole, so what nobody can read would be lost. Root reads them anew, also what is hidden here.
         guard reading.canBeChanged else {
-            failure = String(localized: "Pi Settings can't read all of the bootloader's settings, so it can't change one without losing others.")
+            failure = String(localized: "pitayaOS Settings can't read all of the bootloader's settings, so it can't change one without losing others.")
             return
         }
         let text: String
@@ -143,15 +143,15 @@ final class BootloaderController {
 extension Wording {
     static func text(_ refusal: BootloaderChange.Refusal) -> String {
         switch refusal {
-        case .incomplete, .hiddenLine: String(localized: "Pi Settings can't read all of the bootloader's settings, so it can't change one without losing others.")
-        case .notPlain: String(localized: "The bootloader's settings have characters that Pi Settings doesn't know.")
+        case .incomplete, .hiddenLine: String(localized: "pitayaOS Settings can't read all of the bootloader's settings, so it can't change one without losing others.")
+        case .notPlain: String(localized: "The bootloader's settings have characters that pitayaOS Settings doesn't know.")
         case .conditionalPart: String(localized: "Some of the bootloader's settings hold only at some times. Change them in Terminal with sudo rpi-eeprom-config --edit.")
         case .unclearLine(let name): String(localized: "The setting \(name) is there twice, or written in an unusual way. Change it in Terminal with sudo rpi-eeprom-config --edit.")
         case .limitedRetries: String(localized: "Somebody has set how often the bootloader tries a drive. Change the settings in Terminal with sudo rpi-eeprom-config --edit.")
         case .displayIsOff: String(localized: "The bootloader's display is turned off, so nobody would see why your Raspberry Pi doesn't start.")
         case .waitsForPowerButton: String(localized: "With this, your Raspberry Pi would stay off after a power failure until you press its power button.")
         case .secureBoot: String(localized: "This Raspberry Pi uses secure boot, which needs signed settings.")
-        case .startDriveUnknown, .startDriveMissing: String(localized: "Pi Settings doesn't know that your Raspberry Pi would still find the drive with macOS.")
+        case .startDriveUnknown, .startDriveMissing: String(localized: "pitayaOS Settings doesn't know that your Raspberry Pi would still find the drive with macOS.")
         case .alreadySo: String(localized: "It's set to this already.")
         case .tooLong: String(localized: "The settings would be too long to be read back.")
         case .noEffect: String(localized: "Another setting keeps this from having an effect.")

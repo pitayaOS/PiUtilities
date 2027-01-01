@@ -13,7 +13,7 @@ struct BoardWidget: Widget {
         StaticConfiguration(kind: "Board", provider: BoardProvider()) { entry in
             BoardWidgetContainer(entry: entry)
         }
-        .configurationDisplayName("Pi Settings")
+        .configurationDisplayName("pitayaOS Settings")
         .description("See the temperature and the fan of your Raspberry Pi.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
@@ -26,8 +26,8 @@ nonisolated struct BoardEntry: TimelineEntry {
     var history = TemperatureHistory()
 }
 
-/// Asks the board itself, so that the widget is right even when Pi Settings does not run. The sandbox lets it read the I/O Registry, but not ask the
-/// firmware: what only that knows comes from Pi Settings, while it runs.
+/// Asks the board itself, so that the widget is right even when pitayaOS Settings does not run. The sandbox lets it read the I/O Registry, but not ask the
+/// firmware: what only that knows comes from pitayaOS Settings, while it runs.
 nonisolated struct BoardProvider: TimelineProvider {
     var board = Board(source: SystemBoard())
     var sharedThrottling = SharedThrottling()

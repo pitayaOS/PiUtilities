@@ -86,7 +86,7 @@ struct WiFiPane: View {
             if let failures = choice.state?.failures, failures > 0 {
                 LabeledContent("Without Returning to the Same Network", value: failures.formatted())
             }
-            SwitchProblem(controller: choice, notPermitted: String(localized: "Pi Settings isn't allowed to change this."), failed: String(localized: "This can't be changed right now."))
+            SwitchProblem(controller: choice, notPermitted: String(localized: "pitayaOS Settings isn't allowed to change this."), failed: String(localized: "This can't be changed right now."))
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 if choice.wasSwitchedOff, choice.state?.failures ?? 0 > 0 {
@@ -98,7 +98,7 @@ struct WiFiPane: View {
                         Text("After a restart of your Mac, this is off until you log in.")
                     } else {
                         HStack {
-                            Text("To keep it on after a restart of your Mac, let Pi Settings open at login.")
+                            Text("To keep it on after a restart of your Mac, let pitayaOS Settings open at login.")
                             Button("Open General", action: openGeneral)
                         }
                     }
@@ -118,7 +118,7 @@ struct WiFiPane: View {
             } else if notifier.permission == .denied || notifier.permission == .asked {
                 PermissionNote(permission: notifier.permission)
             } else {
-                Text("Notifications come only while Pi Settings is running.").foregroundStyle(.secondary)
+                Text("Notifications come only while pitayaOS Settings is running.").foregroundStyle(.secondary)
             }
         }
         .followsPermission(of: notifier)
@@ -131,7 +131,7 @@ struct PermissionNote: View {
 
     var body: some View {
         HStack {
-            Text(permission == .asked ? "macOS asks whether Pi Settings may send notifications. You find the question in Notification Center." : "Notifications are turned off for Pi Settings.")
+            Text(permission == .asked ? "macOS asks whether pitayaOS Settings may send notifications. You find the question in Notification Center." : "Notifications are turned off for pitayaOS Settings.")
                 .foregroundStyle(.secondary)
             Button("Open System Settings…") { SystemSettingsLink.notifications.open() }
         }
@@ -160,7 +160,7 @@ extension Wording {
         case .refused(.tooSoon): String(localized: "Wi-Fi was restarted a moment ago. Try again in half a minute.")
         case .refused: String(localized: "Wi-Fi can restart only while your Mac is connected to a network. Join one, then try again.")
         case .leftOut: String(localized: "Your Mac lost its network before Wi-Fi could restart. Try again.")
-        case .failed(.notPermitted): String(localized: "Pi Settings isn't allowed to restart Wi-Fi.")
+        case .failed(.notPermitted): String(localized: "pitayaOS Settings isn't allowed to restart Wi-Fi.")
         case .failed: String(localized: "Wi-Fi couldn't be restarted.")
         }
     }

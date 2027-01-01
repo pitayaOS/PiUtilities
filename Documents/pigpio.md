@@ -1,6 +1,6 @@
 # pigpio
 
-pigpio's own server cannot drive a Raspberry Pi 5. The `pigpiod` of PiUtilities has the same name and speaks the same protocol, so `pigpio.py` stays unchanged. It has run on a real Pi 5.
+pigpio's own server cannot drive a Raspberry Pi 5. The `pigpiod` of pitayaOS Settings has the same name and speaks the same protocol, so `pigpio.py` stays unchanged. It has run on a real Pi 5.
 
 ```sh
 pigpiod

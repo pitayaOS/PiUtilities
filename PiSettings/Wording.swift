@@ -112,15 +112,15 @@ extension BoardReading {
 
 /// Values as text.
 enum Wording {
-    /// Below "Quit Pi Settings" in the menu bar: what ends with it.
+    /// Below "Quit pitayaOS Settings" in the menu bar: what ends with it.
     static func quitting(stopsFan: Bool) -> String {
         stopsFan ? String(localized: "Stops notifications and fan control") : String(localized: "Stops notifications")
     }
 
     /// Below the switch for the icon.
     static func quitting(isIconShown: Bool) -> String {
-        isIconShown ? String(localized: "When you quit Pi Settings with ⌘Q, the icon stays and notifications keep coming. To stop both, click the icon and choose Quit Pi Settings.")
-            : String(localized: "Notifications come until you quit Pi Settings.")
+        isIconShown ? String(localized: "When you quit pitayaOS Settings with ⌘Q, the icon stays and notifications keep coming. To stop both, click the icon and choose Quit pitayaOS Settings.")
+            : String(localized: "Notifications come until you quit pitayaOS Settings.")
     }
 
     /// For the About panel. "Raspberry Pi" names the board, never this app: https://www.raspberrypi.com/trademark-rules/
@@ -290,7 +290,7 @@ enum Wording {
         case .driverMissing(let driver): String(localized: "Some values aren't available, because the driver \(driver) is missing.")
         case .timeout: String(localized: "Some values aren't available right now.")
         case .unsupported: String(localized: "Some values aren't available on this Raspberry Pi.")
-        case .notPermitted: String(localized: "Pi Settings isn't allowed to read some values.")
+        case .notPermitted: String(localized: "pitayaOS Settings isn't allowed to read some values.")
         case .failed: String(localized: "Some values couldn't be read.")
         }
     }

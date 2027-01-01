@@ -310,7 +310,7 @@
           ]
         },
         {
-          "path": "<PRODUCTS>/Pi Settings.app",
+          "path": "<PRODUCTS>/pitayaOS Settings.app",
           "id": "5250495554494C0001000002",
           "type": "wrapper.application",
           "index": false
@@ -451,7 +451,7 @@
         "ENABLE_APP_SANDBOX": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "PiSettingsWidgets/Info.plist",
-        "INFOPLIST_KEY_CFBundleDisplayName": "Pi Settings",
+        "INFOPLIST_KEY_CFBundleDisplayName": "pitayaOS Settings",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "",
         "LD_RUNPATH_SEARCH_PATHS": [
           "$(inherited)",
@@ -466,7 +466,7 @@
     {
       "name": "PiSettings",
       "id": "5250495554494C0000000002",
-      "product": "Products/Pi Settings.app",
+      "product": "Products/pitayaOS Settings.app",
       "product-type": "application",
       "dependencies": [
         "PiKit",
@@ -495,7 +495,7 @@
         "ENABLE_HARDENED_RUNTIME": "$(RUNTIME_SIGNED_AS_$(CODE_SIGN_IDENTITY:identifier):default=YES)",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "PiSettings/Info.plist",
-        "INFOPLIST_KEY_CFBundleDisplayName": "Pi Settings",
+        "INFOPLIST_KEY_CFBundleDisplayName": "pitayaOS Settings",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.utilities",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "",
         "LD_RUNPATH_SEARCH_PATHS": [
@@ -504,7 +504,7 @@
         ],
         "PRODUCT_BUNDLE_IDENTIFIER": "io.xcr.PiSettings",
         "PRODUCT_MODULE_NAME": "PiSettings",
-        "PRODUCT_NAME": "Pi Settings",
+        "PRODUCT_NAME": "pitayaOS Settings",
         "RUNTIME_SIGNED_AS__": "NO",
         "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
         "SWIFT_INCLUDE_PATHS": [

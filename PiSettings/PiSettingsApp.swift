@@ -16,12 +16,12 @@ struct PiSettingsApp: App {
         } label: {
             let status = delegate.monitor.status
             (status.showsLogo ? Image("MenuBarLogo") : Image(systemName: status.symbol))
-                .accessibilityLabel(Text("Pi Settings: \(status.title)"))
+                .accessibilityLabel(Text("pitayaOS Settings: \(status.title)"))
         }
         .menuBarExtraStyle(.window)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About Pi Settings") { delegate.showAbout() }
+                Button("About pitayaOS Settings") { delegate.showAbout() }
             }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { delegate.openSettings() }
@@ -131,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard request.closesOnlyWindow(isIconShown: icon.isShown) else {
             return .terminateNow
         }
-        // Also "About Pi Settings". What belongs to the icon lies above the normal windows.
+        // Also "About pitayaOS Settings". What belongs to the icon lies above the normal windows.
         for window in NSApp.windows where window.isVisible && window.level == .normal && window.styleMask.contains(.titled) {
             window.close()
         }
@@ -165,14 +165,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         #if DEBUG
         if UserDefaults.standard.string(forKey: "SimulateBoard") != nil { return SimulatedBootMode() }
         #endif
-        return SystemBootMode(access: .password(prompt: String(localized: "Pi Settings wants to change how macOS starts.")))
+        return SystemBootMode(access: .password(prompt: String(localized: "pitayaOS Settings wants to change how macOS starts.")))
     }
 
     private static var bootloaderEditor: any BootloaderEditing {
         #if DEBUG
         if UserDefaults.standard.string(forKey: "SimulateBoard") != nil { return SimulatedBootloaderEditor() }
         #endif
-        return SystemBootloaderEditor(prompt: String(localized: "Pi Settings wants to change the bootloader of this Raspberry Pi."))
+        return SystemBootloaderEditor(prompt: String(localized: "pitayaOS Settings wants to change the bootloader of this Raspberry Pi."))
     }
 
     private static var source: any BoardSource {

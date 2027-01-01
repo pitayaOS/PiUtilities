@@ -3,7 +3,7 @@
 # Raspberry Pi bootloader EEPROM updater.
 #
 # This is Raspberry Pi's script (https://github.com/raspberrypi/rpi-eeprom, commit 21f50c3), changed for macOS by
-# PiUtilities. See LICENSE file for copyright and license details. PORTING.md says what differs.
+# pitayaOS Settings. See LICENSE file for copyright and license details. PORTING.md says what differs.
 
 set -e
 
@@ -91,7 +91,7 @@ printBootloaderCurrentVersion() {
    fi
 }
 
-# Gets one of Raspberry Pi's images, which on Linux come with a package. PiUtilities must not have them itself.
+# Gets one of Raspberry Pi's images, which on Linux come with a package. pitayaOS Settings must not have them itself.
 # The list says how long the file is and what its hash is, as git has it.
 fetchImage() {
    NAME="$1"

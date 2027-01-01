@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// One of the changes that Pi Settings offers. It works on the text of the settings alone.
+/// One of the changes that pitayaOS Settings offers. It works on the text of the settings alone.
 public enum BootloaderChange: Hashable, Sendable {
     /// The SD card, NVMe and USB, one after the other, and then from the beginning again.
     public struct Order: Hashable, Sendable {

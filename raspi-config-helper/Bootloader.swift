@@ -242,7 +242,7 @@ enum BootloaderFacts {
         }
     }
 
-    /// The settings with one change, for Pi Settings. Its errors say nothing of what is in them.
+    /// The settings with one change, for pitayaOS Settings. Its errors say nothing of what is in them.
     static func change(_ words: [String], _ text: String, _ board: any BoardSource) -> ToolResult {
         func fails(_ why: String) -> ToolResult { ToolResult(error: "\(why)\n", status: 1) }
         guard let change = BootloaderChange(words: words) else { return fails("This change is not known.") }

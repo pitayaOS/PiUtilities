@@ -97,7 +97,7 @@ public final class SimulatedBoard: BoardSource {
             return state
         }
 
-        /// None of the drivers that Pi Settings asks.
+        /// None of the drivers that pitayaOS Settings asks.
         public static var withoutDrivers: State {
             var state = withoutFirmware
             state.fan = nil

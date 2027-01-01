@@ -1,8 +1,8 @@
-# Using PiUtilities
+# Using pitayaOS Settings
 
 ## Drivers
 
-On a Pi, most of it needs drivers, which are projects of their own. Without a driver, the commands say that it is missing, and Pi Settings leaves out the pages that need it.
+On a Pi, most of it needs drivers, which are projects of their own. Without a driver, the commands say that it is missing, and pitayaOS Settings leaves out the pages that need it.
 
 | | Driver |
 |---|---|
@@ -21,7 +21,7 @@ On a Pi, most of it needs drivers, which are projects of their own. Without a dr
 - If Raspberry Pi OS has set up A/B updates of the bootloader on this Pi, a change from macOS takes them away again. The next A/B update there sets them up anew. The settings stay.
 - macOS cannot keep exact times for a program. pigpio's waves are refused with an error; lgpio's waves run, but their times are only rough.
 - With `sudo`, `raspi-config` sets the keyboard and the language for the login window and for new accounts too. That has not been tried on a Raspberry Pi yet.
-- The text console, which is macOS without its desktop, needs a loader and a kernel that can start with it. Without them, `raspi-config` refuses it and Pi Settings doesn't show it. With FileVault it also needs a display driver that can give the screen back.
+- The text console, which is macOS without its desktop, needs a loader and a kernel that can start with it. Without them, `raspi-config` refuses it and pitayaOS Settings doesn't show it. With FileVault it also needs a display driver that can give the screen back.
 - Changing the Wi-Fi network from the Pi itself has been tried on one, but not over a connection that uses the same Wi-Fi, and not with hidden networks or ones with WPA3 only.
 - Cameras, displays on the display connectors and sound over I2S are not supported.
 - The green light does not flash with the disks.
@@ -32,9 +32,9 @@ macOS can start with a login in text, as Raspberry Pi OS can. It is off unless y
 
 **What you give up:** in a start with the text console, root can do more than macOS normally allows. macOS's `launchd` treats it as if System Integrity Protection were off, so root can switch off, stop and signal Apple's own services. Not every effect of that has been checked. What the kernel itself protects stays protected, such as macOS's own folders, and the next start with the desktop is as strict as always. Anybody who is root can ask for such a start. And background services that don't come from Apple may not start there: macOS refuses those that are signed only on the Mac they were built on, as by `swift build` or Homebrew. They run again with the desktop. Whether it refuses those with a Developer ID has not been tried. While macOS starts, its messages, network addresses among them, are on the screen before anybody has logged in.
 
-To choose it, open Pi Settings, "Startup", and set "macOS starts with" to the text console. `sudo raspi-config`, System Options, Boot has it too, or in one line `sudo raspi-config nonint do_boot_target B1`. After a restart macOS starts that way each time, until you go back.
+To choose it, open pitayaOS Settings, "Startup", and set "macOS starts with" to the text console. `sudo raspi-config`, System Options, Boot has it too, or in one line `sudo raspi-config nonint do_boot_target B1`. After a restart macOS starts that way each time, until you go back.
 
-- **The way back:** Pi Settings needs the desktop. At the text console, with only a monitor and a keyboard, log in, type `sudo raspi-config`, choose System Options, Boot and Desktop, then Finish, and let it restart. Over SSH it is the same, or in one line: `sudo raspi-config nonint do_boot_target B2`.
+- **The way back:** pitayaOS Settings needs the desktop. At the text console, with only a monitor and a keyboard, log in, type `sudo raspi-config`, choose System Options, Boot and Desktop, then Finish, and let it restart. Over SSH it is the same, or in one line: `sudo raspi-config nonint do_boot_target B2`.
 - If the power goes in the first seconds of a start, the desktop can come once in its place. The text login is on behind it, on the serial port too, and so is an automatic login there. The start after that has the text console again, unless you choose the desktop.
 - If macOS stops before the login appears, the next start can have the text console once more, as the choice is used up only when macOS saves its settings. After two such starts in a row without the power going off, the desktop comes. If you pull the plug each time it does not, and no key helps against that yet. It has not been seen so far.
 - With FileVault the text console is experimental: only a single start with it has been tried. If the text login doesn't appear after the password, restart, and the desktop should come, or go back over SSH. FileVault's page for the password comes first, as always. After it the text console takes the screen, and you log in there once more. That takes a display driver that can give the screen back; without one it is refused, and then go back to the desktop before you turn on FileVault. At the page you have your own keyboard layout, at the text console the US one: a password with letters such as ä works at the page alone.
@@ -61,7 +61,7 @@ The Terminal finds them by itself. In a command that `ssh` gives to the Pi, writ
 
 It builds and its tests run on any Mac with Apple silicon.
 
-To try it without a Pi, run the scheme "Pi Settings" in Xcode: it shows a simulated board. `Tools/build.sh test` also makes debug builds of the commands, which can do the same:
+To try it without a Pi, run the scheme "pitayaOS Settings" in Xcode: it shows a simulated board. `Tools/build.sh test` also makes debug builds of the commands, which can do the same:
 
 ```sh
 PINCTRL_SIMULATE=1 build/DerivedData/Build/Products/Debug/pinctrl
@@ -69,7 +69,7 @@ PINCTRL_SIMULATE=1 build/DerivedData/Build/Products/Debug/pinctrl
 
 `VCGENCMD_SIMULATE`, `I2CDETECT_SIMULATE`, `RASPI_CONFIG_SIMULATE` and `PIGPIOD_SIMULATE` work in the same way.
 
-Pi Settings also gives macOS a picture of the board, for About This Mac. `Tools/remove_pi_settings.sh` deletes the app and takes the picture back.
+pitayaOS Settings also gives macOS a picture of the board, for About This Mac. `Tools/remove_pi_settings.sh` deletes the app and takes the picture back.
 
 Tests with other people's Python libraries are skipped unless those are installed. [libraries.txt](../Python/tests/libraries.txt) says how.
 

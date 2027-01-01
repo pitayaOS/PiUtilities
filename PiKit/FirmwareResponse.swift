@@ -107,7 +107,7 @@ public struct PowerChannel: Hashable, Sendable {
     }
 
     public init?(line: some StringProtocol) {
-        // By hand: Pi Settings reads 26 of these every few seconds, and a regular expression took a good part of its time on a Pi.
+        // By hand: pitayaOS Settings reads 26 of these every few seconds, and a regular expression took a good part of its time on a Pi.
         let parts = line.split(separator: " ")
         guard parts.count == 2, let open = parts[1].firstIndex(of: "("), let unit = Unit(rawValue: String(parts[1][..<open])) else {
             return nil

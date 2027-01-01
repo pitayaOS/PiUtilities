@@ -46,7 +46,7 @@ struct WidgetTests {
         #expect(history.samples.map(\.temperature) == [51])
     }
 
-    /// The sandbox keeps the widget from the firmware. Pi Settings tells it.
+    /// The sandbox keeps the widget from the firmware. pitayaOS Settings tells it.
     @Test func throttlingFromPiSettings() throws {
         let store = TestDefaults(), defaults = store.values, name = "io.xcr.PiSettingsTests.\(UUID().uuidString)"
         defer { withExtendedLifetime(store) {} }

@@ -32,7 +32,7 @@ enum QuitRequest: Hashable {
     case menu
     /// The Dock's menu, and Command-Q while switching apps.
     case dock
-    /// "Quit Pi Settings" below the icon.
+    /// "Quit pitayaOS Settings" below the icon.
     case icon
     /// Logging out, restarting, an installer, a script, Activity Monitor. Nothing of ours may stand in their way.
     case other

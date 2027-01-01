@@ -4,13 +4,13 @@
 import Darwin
 import notify
 
-/// The firmware's word on the power supply and the processor's speed, on its way from Pi Settings to its widget: macOS demands the App Sandbox for a
+/// The firmware's word on the power supply and the processor's speed, on its way from pitayaOS Settings to its widget: macOS demands the App Sandbox for a
 /// widget, and that keeps it from the mailbox's driver.
 ///
 /// It is the state of a Darwin notification, 64 bits that macOS keeps for as long as somebody holds the notification's name. So it is gone when Pi
 /// Settings ends, it needs no app group, and nothing is written to the disk. Other programs of the same user could set it too: use it only to show it.
 public final class SharedThrottling: Sendable {
-    /// Pi Settings reads every five seconds. What is older than this nobody vouches for.
+    /// pitayaOS Settings reads every five seconds. What is older than this nobody vouches for.
     static let longestAge: UInt32 = 60
 
     private let token: Int32
@@ -31,7 +31,7 @@ public final class SharedThrottling: Sendable {
         publish(throttling, at: Self.now)
     }
 
-    /// `nil` if Pi Settings does not run, or has had no answer from the firmware lately.
+    /// `nil` if pitayaOS Settings does not run, or has had no answer from the firmware lately.
     public var throttling: ThrottlingState? { throttling(at: Self.now) }
 
     func publish(_ throttling: ThrottlingState, at time: UInt32) {

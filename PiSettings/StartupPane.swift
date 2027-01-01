@@ -62,8 +62,8 @@ struct StartupPane: View {
                 BootloaderProgress(editor: editor)
             } footer: {
                 Text(canChange ? "Changes take effect after a restart. Keep the power connected then: the bootloader updates itself, and if the power fails during that, your Raspberry Pi might not start any more."
-                     : editor.hasOtherCommands ? "These are the settings that were used when your Raspberry Pi last started. To change them here, install the version of the commands, such as raspi-config, that fits this version of Pi Settings."
-                     : "These are the settings that were used when your Raspberry Pi last started. Pi Settings can't change them.").foregroundStyle(.secondary)
+                     : editor.hasOtherCommands ? "These are the settings that were used when your Raspberry Pi last started. To change them here, install the version of the commands, such as raspi-config, that fits this version of pitayaOS Settings."
+                     : "These are the settings that were used when your Raspberry Pi last started. pitayaOS Settings can't change them.").foregroundStyle(.secondary)
             }
             .task(id: bootloader) { editor.compare(with: bootloader) }
             .sheet(isPresented: $showsOrder) {
@@ -198,7 +198,7 @@ private struct BootModeSection: View {
             }
             switch bootMode.status?.obstacle {
             case .missing: ProblemLabel(text: String(localized: "The command that sets this is missing: \(SystemBootMode.path)"), color: .orange)
-            case .notSafe: ProblemLabel(text: String(localized: "Pi Settings doesn't use \(SystemBootMode.path), because not only root can change it."), color: .orange)
+            case .notSafe: ProblemLabel(text: String(localized: "pitayaOS Settings doesn't use \(SystemBootMode.path), because not only root can change it."), color: .orange)
             case nil: EmptyView()
             }
             if bootMode.status?.obstacle != nil, bootMode.mode != .desktop {

@@ -36,7 +36,7 @@ struct FanSection: View {
                     Text(fan.choice.explanation)
                     if fan.choice != .automatic, !opensAtLogin {
                         HStack {
-                            Text("To keep it after a restart, let Pi Settings open at login.")
+                            Text("To keep it after a restart, let pitayaOS Settings open at login.")
                             Button("Open General", action: openGeneral)
                         }
                     }
@@ -60,9 +60,9 @@ extension FanController.Choice {
     var explanation: String {
         switch self {
         case .automatic: String(localized: "The fan speeds up when the processor gets warmer.")
-        case .quieter: String(localized: "The fan speeds up later, and the processor gets warmer. This applies while Pi Settings is running.")
-        case .cooler: String(localized: "The fan speeds up earlier, which is louder. This applies while Pi Settings is running.")
-        case .fullSpeed: String(localized: "The fan always runs at full speed. This applies while Pi Settings is running.")
+        case .quieter: String(localized: "The fan speeds up later, and the processor gets warmer. This applies while pitayaOS Settings is running.")
+        case .cooler: String(localized: "The fan speeds up earlier, which is louder. This applies while pitayaOS Settings is running.")
+        case .fullSpeed: String(localized: "The fan always runs at full speed. This applies while pitayaOS Settings is running.")
         }
     }
 }
@@ -70,7 +70,7 @@ extension FanController.Choice {
 extension FanController.Problem {
     var text: String {
         switch self {
-        case .notPermitted: String(localized: "Pi Settings isn't allowed to control the fan.")
+        case .notPermitted: String(localized: "pitayaOS Settings isn't allowed to control the fan.")
         case .anotherApp: String(localized: "Another app is controlling the fan.")
         case .stalled: String(localized: "The fan stopped spinning at this speed, so it runs automatically again.")
         case .failed: String(localized: "The fan control isn't working right now.")

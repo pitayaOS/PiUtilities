@@ -47,7 +47,7 @@ struct Tool {
                     try list()
                     return
                 case "V":
-                    print("i2cdetect 0.1 of PiUtilities, for macOS\n")
+                    print("i2cdetect 0.1 of pitayaOS Settings, for macOS\n")
                     return
                 case "h":
                     print(Self.usage)

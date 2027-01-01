@@ -3,7 +3,7 @@
 #
 # See LICENSE file for copyright and license details
 #
-# This is Raspberry Pi's script (commit 22cea75), changed for macOS by PiUtilities. The menus, the words and their
+# This is Raspberry Pi's script (commit 22cea75), changed for macOS by pitayaOS Settings. The menus, the words and their
 # arguments are the same. What a function does to Linux it does here to macOS. PORTING.md says what differs.
 # shellcheck disable=SC2120
 
@@ -21,7 +21,7 @@ HELPER=/usr/local/libexec/PiUtilities/raspi-config-helper
 JOIN_WIFI=/usr/local/libexec/PiUtilities/join-wifi.sh
 
 if [ ! -x "$HELPER" ]; then
-  echo "raspi-config: $HELPER is missing. Please install PiUtilities again" >&2
+  echo "raspi-config: $HELPER is missing. Please install pitayaOS Settings again" >&2
   exit 1
 fi
 
@@ -214,7 +214,7 @@ at any time, some of the options may have difficulties if
 you have heavily customised your installation.
 
 This is Raspberry Pi's raspi-config, changed for macOS by
-PiUtilities. It does not come from Raspberry Pi.
+pitayaOS Settings. It does not come from Raspberry Pi.
 
 Version: $(head -n 1 "${HELPER%/*}/version" 2> /dev/null || echo "not known")\
 " 20 70 1
@@ -526,7 +526,7 @@ get_serial_cons() { ask get_serial_cons; }
 
 get_serial_hw() { ask get_serial_hw; }
 
-do_serial_cons() { not_here "The console on the serial port is set before macOS starts, and PiUtilities cannot change that yet"; }
+do_serial_cons() { not_here "The console on the serial port is set before macOS starts, and pitayaOS Settings cannot change that yet"; }
 
 do_serial_hw() { always_on "$1" serial; }
 
@@ -591,7 +591,7 @@ get_fan_gpio() { echo 14; }
 
 get_fan_temp() { echo 80; }
 
-do_fan() { not_here "macOS has no driver for a fan on a GPIO pin. The one on the fan connector is in Pi Settings"; }
+do_fan() { not_here "macOS has no driver for a fan on a GPIO pin. The one on the fan connector is in pitayaOS Settings"; }
 
 get_browser() { as_user "$HELPER" get-browser; }
 
@@ -957,7 +957,7 @@ get_net_names() { echo 0; }
 
 do_net_names() { not_here "macOS names its network interfaces by itself"; }
 
-do_update() { not_here "This tool comes with PiUtilities, and is updated with it"; }
+do_update() { not_here "This tool comes with pitayaOS Settings, and is updated with it"; }
 
 do_audio() {
   is_person || { not_here "Nobody is logged in, and this is a setting of a person"; return; }
@@ -1011,7 +1011,7 @@ do_wifi_ssid_passphrase() {
     return 77
   fi
   if ! [ -x "$JOIN_WIFI" ]; then
-    WHY="$JOIN_WIFI is missing or can't be started. Install PiUtilities again."
+    WHY="$JOIN_WIFI is missing or can't be started. Install pitayaOS Settings again."
     if [ "$INTERACTIVE" = True ]; then
       whiptail --msgbox "$WHY" 20 60
       return 0

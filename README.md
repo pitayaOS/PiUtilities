@@ -1,15 +1,15 @@
-# PiUtilities
+# pitayaOS Settings
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Documents/Images/PiSettings-dark.png">
-  <img src="Documents/Images/PiSettings-light.png" alt="Two windows of Pi Settings: the 40 pins of the header with who uses them, and the processor's temperature with the fan's curve">
+  <img src="Documents/Images/PiSettings-light.png" alt="Two windows of pitayaOS Settings: the 40 pins of the header with who uses them, and the processor's temperature with the fan's curve">
 </picture>
 
 Tools for macOS on a Raspberry Pi 5: an app that shows how the board is doing, the commands that Raspberry Pi owners know, and the pins of the header for Swift, C and Python.
 
 | | |
 |---|---|
-| **Pi Settings** | An app in the manner of System Settings, with a menu bar icon and a widget: temperature, power supply, fan, clocks, Wi-Fi, where the Pi starts from, and the 40 pins with who uses them |
+| **pitayaOS Settings** | An app in the manner of System Settings, with a menu bar icon and a widget: temperature, power supply, fan, clocks, Wi-Fi, where the Pi starts from, and the 40 pins with who uses them |
 | `vcgencmd`, `pinctrl`, `i2cdetect` | The commands known from Raspberry Pi OS. `vcgencmd` has only those that read |
 | `raspi-config` | Raspberry Pi's own tool, changed to work with macOS: the same menus, words and arguments. [What differs](raspi-config/PORTING.md) |
 | `rpi-eeprom-config`, `rpi-eeprom-update` | The bootloader's settings, such as the start order, and its version, as on Raspberry Pi OS. [What differs](rpi-eeprom/PORTING.md) |

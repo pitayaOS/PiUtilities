@@ -53,7 +53,7 @@ struct Tool {
             "get_can_expand": "see Disk Utility", "get_config_var": file, "get_overscan": file, "get_overscan_kms": linux, "get_blanking": settings,
             "get_wifi_country": "macOS chooses the country for Wi-Fi by itself", "get_rpi_connect": "Raspberry Pi Connect is not made for macOS",
             "get_pi4video": "it is for Raspberry Pi 4", "get_composite": "macOS has no driver for composite video", 
-            "get_fan": "a fan on a GPIO pin has no driver; the one on the fan connector is in Pi Settings", "get_fan_gpio": "a fan on a GPIO pin has no driver",
+            "get_fan": "a fan on a GPIO pin has no driver; the one on the fan connector is in pitayaOS Settings", "get_fan_gpio": "a fan on a GPIO pin has no driver",
             "get_fan_temp": "a fan on a GPIO pin has no driver", "get_browser": settings, "get_bootloader_filename": "this command does not look at the bootloader",
             "get_ab_firmware": "this command does not look at the bootloader", "get_boot_splash": linux, "get_camera": "macOS has no driver for the camera connector",
             "get_onewire": "1-Wire has no switch here, a script names its pin", "get_legacy": "macOS has no driver for the camera connector", "get_net_names": linux,

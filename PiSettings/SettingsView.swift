@@ -165,7 +165,7 @@ private struct OverviewPane: View {
             }
         } else if monitor.hasReading {
             PaneHeader(symbol: "cpu", color: .gray, title: String(localized: "Not a Raspberry Pi"),
-                       text: String(localized: "Pi Settings shows the state of a Raspberry Pi 5 that runs macOS."))
+                       text: String(localized: "pitayaOS Settings shows the state of a Raspberry Pi 5 that runs macOS."))
         }
     }
 }
@@ -360,13 +360,13 @@ private struct GeneralPane: View {
 
     var body: some View {
         PaneHeader(symbol: "gear", color: .gray, title: Pane.general.title,
-                   text: String(localized: "Choose how Pi Settings starts, and find what you know from raspi-config in System Settings."))
+                   text: String(localized: "Choose how pitayaOS Settings starts, and find what you know from raspi-config in System Settings."))
         Section {
             Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: setOpensAtLogin))
         } footer: {
             if needsApproval {
                 HStack {
-                    Text("Pi Settings is turned off under Login Items.").foregroundStyle(.secondary)
+                    Text("pitayaOS Settings is turned off under Login Items.").foregroundStyle(.secondary)
                     Button("Allow in System Settings…") { SMAppService.openSystemSettingsLoginItems() }
                 }
             } else if let loginError {
@@ -385,12 +385,12 @@ private struct GeneralPane: View {
         if light.isAvailable {
             Section {
                 Toggle("Flash status light when a disk is busy", isOn: Binding(get: { light.isOn }, set: light.choose))
-                SwitchProblem(controller: light, notPermitted: String(localized: "Pi Settings isn't allowed to change the light."), failed: String(localized: "The light can't be changed right now."))
+                SwitchProblem(controller: light, notPermitted: String(localized: "pitayaOS Settings isn't allowed to change the light."), failed: String(localized: "The light can't be changed right now."))
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("This is the green light on your Raspberry Pi.")
                     if light.isOn, light.error == nil, !opensAtLogin {
-                        Text("To keep it after a restart, let Pi Settings open at login.")
+                        Text("To keep it after a restart, let pitayaOS Settings open at login.")
                     }
                 }
                 .foregroundStyle(.secondary)

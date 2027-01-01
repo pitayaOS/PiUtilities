@@ -57,7 +57,7 @@ struct SpeedPane: View {
                 Text("Graphics")
             } footer: {
                 if plan != nil {
-                    Text("Pi Settings doesn't change this speed. Mistakes at a higher one can be nothing more than wrong pictures, which nobody reports.").foregroundStyle(.secondary)
+                    Text("pitayaOS Settings doesn't change this speed. Mistakes at a higher one can be nothing more than wrong pictures, which nobody reports.").foregroundStyle(.secondary)
                 }
             }
         }
@@ -108,7 +108,7 @@ struct SpeedPane: View {
                         Text("You can try a speed first. Running faster than standard is called overclocking.")
                     }
                 } else {
-                    Text("\(Wording.speed(SpeedPlan.standard)) is the standard speed of the processor. Running faster is called overclocking. Pi Settings can't change the speed.")
+                    Text("\(Wording.speed(SpeedPlan.standard)) is the standard speed of the processor. Running faster is called overclocking. pitayaOS Settings can't change the speed.")
                 }
             }
             .foregroundStyle(.secondary)
