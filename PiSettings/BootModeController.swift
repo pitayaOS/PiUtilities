@@ -88,7 +88,7 @@ final class BootModeController {
             return (status, status?.next == .set(.console) ? source.concerns(for: user, triesPassword: false) : [])
         }.value
         if self.status != status { self.status = status }
-        let obstacles = concerns.filter { $0.isObstacle(worksByHand: status?.worksByHand == true) }
+        let obstacles = (status?.standing(concerns) ?? concerns).filter { $0.isObstacle(worksByHand: status?.worksByHand == true) }
         if self.obstacles != obstacles { self.obstacles = obstacles }
     }
 
@@ -177,7 +177,7 @@ extension Wording {
         case .noRemoteLogin: String(localized: "Remote Login, which is SSH, is off. Turn it on in System Settings, under General > Sharing.")
         case .notAllowed: String(localized: "Remote Login, which is SSH, is on, but not for your account. Add it in System Settings, under General > Sharing.")
         case .unknownUser: String(localized: "Nobody knows which account you will log in with.")
-        case .fileVault: String(localized: "FileVault is on, or macOS doesn't say that it is off. The text console isn't possible with FileVault.")
+        case .fileVault: String(localized: "FileVault is on, or macOS doesn't say that it is off. The text console isn't possible with it here, because the display driver can't give the screen back after the page for the password.")
         }
     }
 
@@ -209,8 +209,9 @@ extension Wording {
 
     static func text(_ question: BootModeController.Question) -> String {
         // Where nobody is brought anyway, SSH does not help.
-        let concerns = question.concerns.filter { question.status.allowsConsole || $0.isObstacle(worksByHand: true) }
-        let last = question.canGoOn ? [protection, wayBack(byHand: true)] : []
+        let concerns = question.status.standing(question.concerns).filter { question.status.allowsConsole || $0.isObstacle(worksByHand: true) }
+        let fileVault = question.concerns.contains(.fileVault) ? [String(localized: "FileVault is on. Its page for the password comes first, and after it you log in once more at the text console, there with the US layout.")] : []
+        let last = question.canGoOn ? fileVault + [protection, wayBack(byHand: true)] : []
         return ([login(question.status)] + concerns.map(text) + last).joined(separator: "\n\n")
     }
 }

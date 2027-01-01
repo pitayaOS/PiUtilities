@@ -17,7 +17,7 @@ X
 printf '#!/bin/sh\ncase "$2" in "") echo "${FAKE_ID:-0}";; tester) echo 555;; root) echo 0;; *) exit 1;; esac\n' > "$W/bin/id"; printf '#!/bin/sh\n[ -n "${WINDOW:-}" ]\n' > "$W/bin/pgrep"; cat > "$W/bin/sysctl" <<'X'
 #!/bin/bash
 # kern.consmute is there only with MUTE=1; what is written to it lands in the file mute
-case "$*" in "-n kern.bootargs") echo "${ARGS:-}";; "-n kern.consmute") [ -n "${MUTE:-}" ];; "-n kern.text_start") [ -z "${OLDKERNEL:-}" ];; kern.consmute=*) [ -n "${MUTE:-}" ] && echo "${1#*=}" > "$W/mute";; *) exit 1;; esac
+case "$*" in "-n kern.bootargs") echo "${ARGS:-}";; "-n kern.consmute") [ -n "${MUTE:-}" ];; "-n kern.text_start") [ -z "${OLDKERNEL:-}" ] && echo "${MARK:-0}";; kern.consmute=*) [ -n "${MUTE:-}" ] && echo "${1#*=}" > "$W/mute";; *) exit 1;; esac
 X
 cat > "$W/bin/nvram" <<'X'
 #!/bin/bash
@@ -35,6 +35,9 @@ cat > "$W/bin/ioreg" <<'X'
 #!/bin/bash
 case "$*" in
   "-r -c IOHIKeyboard -d 1") [ ! -e "$W/plugged" ] || echo "+-o IOHIDKeyboard";;
+  "-r -c BroadcomBCM2712Display -d 1 -k Text Console Supported") [ -z "${HANDS:-}" ] || printf '+-o BroadcomBCM2712Display\n    {\n      "Text Console Supported" = %s\n    }\n' "$HANDS";;
+  "-w 0 -r -c BroadcomBCM2712FirmwareScreen -d 1") case "${MON:-none}" in none) ;; start) printf "+-o screen\n    {\n      \"Why the Firmware's Picture\" = \"no monitor was at either port at the start\"\n    }\n";; *) n=0; echo "+-o screen"; for m in $MON; do printf '      "Monitor at HDMI %s" = %s\n' $n "$m"; n=1; done;; esac;;
+  "-r -c IOMobileFramebuffer -d 1") [ -n "${NODISPLAY:-}" ] || echo "+-o BroadcomBCM2712Display";;
   "-p IODeviceTree -rn chosen -d 1 -k apfs-preboot-uuid") [ -n "${NOGROUP:-}" ] || printf '+-o chosen\n    {\n      "apfs-preboot-uuid" = <"47719F50-5527-44A3-9F59-8170528D8C14">\n    }\n';;
   "-p IODeviceTree -rn chosen -d 1 -k pitaya-text") [ -z "${KNOWS:-}" ] || printf '+-o chosen\n    {\n      "pitaya-text" = <%s>\n    }\n' "$KNOWS";;
 esac
@@ -42,7 +45,14 @@ X
 printf '#!/bin/sh\nexec /bin/sleep 0.05\n' > "$W/bin/sleep"
 printf '#!/bin/sh\n[ ! -e "$W/vaults" ] || { sed 1d "$W/vaults" > "$W/v"; r=$(head -1 "$W/vaults"); mv "$W/v" "$W/vaults"; [ -z "$r" ] || exit "$r"; }\nexit "${VAULT:-1}"\n' > "$W/bin/fdesetup"   # FileVault: 0 on, 1 off, else no answer
 printf '#!/bin/sh\n' > "$W/bin/sync"; chmod +x "$W"/bin/*
-sed -e "s|^PATH=.*|PATH=$W/bin:/usr/bin:/bin:/usr/sbin:/sbin; W=$W; export PATH W|" -e "s|TAB=/etc/gettytab|TAB=$W/gettytab|" -e "s|JOB=/Library/LaunchDaemons|JOB=$W|" -e "s|RUN=/var/run/boot-mode.word|RUN=$W/run-word|" -e "s|LOOKED=/var/run/boot-mode.looked|LOOKED=$W/looked|" -e "s|CON=/dev/console|CON=$W/con|" -e 's/^safe() {.*/safe() { [ -z "${UNSAFE:-}" ] \&\& [ -f "$1" ]; }; real_safe() {/' boot-mode > "$W/boot-mode"; chmod +x "$W/boot-mode"
+sed -e "s|^PATH=.*|PATH=$W/bin:/usr/bin:/bin:/usr/sbin:/sbin; W=$W; export PATH W|" -e "s|TAB=/etc/gettytab|TAB=$W/gettytab|" -e "s|JOB=/Library/LaunchDaemons|JOB=$W|" -e "s|RUN=/var/run/boot-mode.word|RUN=$W/run-word|" -e "s|LOOKED=/var/run/boot-mode.looked|LOOKED=$W/looked|" -e "s|SCREEN=/var/run/boot-mode.screen|SCREEN=$W/screen|" -e "s|CON=/dev/console|CON=$W/con|" -e 's/^safe() {.*/safe() { [ -z "${UNSAFE:-}" ] \&\& [ -f "$1" ]; }; real_safe() {/' boot-mode > "$W/boot-mode"; chmod +x "$W/boot-mode"
+# what the display driver answers, one line for each question: a status, or "slow" and then 0
+cat > "$W/raspi-config-helper" <<'X'
+#!/bin/bash
+echo "$*" >> "$W/asked"; r=$(head -1 "$W/screens" 2> /dev/null); sed 1d "$W/screens" > "$W/s.n" 2> /dev/null && mv "$W/s.n" "$W/screens"
+[ "$r" != slow ] || { /bin/sleep 4; r=0; }; exit "${r:-0}"
+X
+chmod 755 "$W/raspi-config-helper"; export W
 B="$W/boot-mode"; fresh() { : > "$W/list"; rm -f "$W"/*.plist; cp /etc/gettytab "$W/gettytab"; }
 is() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "BAD  $1: '$2', not '$3'"; bad=1; fi; }
 first() { "$B" status 2> /dev/null | sed -n "1s/^next: //p"; }; code() { "$@" > /dev/null 2>&1; echo $?; }
@@ -183,5 +193,76 @@ fresh; m() { cat "$W/mute"; }; MUTE=1 "$B" prompt > /dev/null; is "the prompt si
 fresh; is "screen, with a loader that sees to it" "$(ARGS="serial=3" "$B" status | sed -n 's/^screen: //p')" on
 for l in "|on" "serial=3|off" "serial=0 vcmirror=0|on" "vcmirror=0|on" "-v serial=3 vcmirror=0 x=*|off" "-v serial=3 vcmirror=1 x=*|on" "serial=0x13|off" "serial=3 vcmirror=1 vcmirror=0|off" "serial=3 serial=0x10|on" "serial=3 vcmirror=0 vcmirror=1|on" "serial=2|on" "serial=09z|on" "xserial=3|on"; do
     is "screen with '${l%|*}'" "$(KNOWS= ARGS="${l%|*}" "$B" status | sed -n 's/^screen: //p')" "${l#*|}"; done
+# the screen after FileVault's page: ask <answers of the driver>, then the prompt as getty calls it; what it drew, how often the driver was asked
+"$B" desktop > /dev/null; fresh; "$B" console > /dev/null; ask() { used; rm -f "$W"/run-word* "$W"/screen* "$W/asked"; printf '%s\n' "$@" > "$W/screens"; }; asked() { grep -c show-text-console "$W/asked" 2> /dev/null || [ -e "$W/asked" ] || echo none; }; C=$(printf '\033[H\033[2J')
+drew() { s=$SECONDS; [ "$(ARGS=$K "$B" prompt $(sed -n "s/.*iM=[^ ]*boot-mode prompt\([^:]*\):.*/\1/p" "$W/gettytab"))" = "$C" ] && echo "drawn $((SECONDS - s < 4 ? 1 : 0))"; }
+ask 0; is "an ordinary start: the driver is not asked" "$(HANDS=Yes drew; idle; asked)" "drawn 1
+none"; ask 0; is "a driver that cannot give it back: neither" "$(MARK=1 drew; idle; asked; HANDS=No MARK=1 drew; idle; asked)" "drawn 1
+none
+drawn 1
+none"; export MARK=1 HANDS=Yes
+ask 0; is "a text start: asked once, and the login is drawn" "$(drew; idle; asked; word con)" "drawn 1
+1
+none"; ask 75 75 0; is "the window system is still there: asked again" "$(drew; idle; asked; word con)" "drawn 1
+3
+none"; ask 69; is "it cannot: the login all the same, and no second question" "$(drew; idle; asked; word con)" "drawn 1
+1
+none"; ask slow; is "a slow answer: the login does not wait, and comes once more" "$(drew; idle; asked; grep -c 'Press Return' "$W/con")" "drawn 1
+1
+1"; ask $(yes 75 | head -40); is "never: it ends, and the login was drawn" "$(drew; idle; asked; word con)" "drawn 1
+31
+none"; is "nothing is left in /var/run" "$(ls "$W" | grep -c '^screen\.')" 0
+ask 0; is "a helper that others can change: not run" "$(UNSAFE=1 drew; idle; asked)" "drawn 1
+none"
+# with FileVault
+is "FileVault, and the driver can: told" "$(line filevault ""; HANDS= line filevault "")" "on
+off"; "$B" desktop > /dev/null; export VAULT=0; is "console with it" "$(code "$B" console; first)" "0
+console"; "$B" desktop > /dev/null; is "without such a driver: refused" "$(HANDS= no "$B" console)" "$N"; is "FileVault does not answer: refused" "$(VAULT=2 no "$B" console)" "$N"; fresh; "$B" console > /dev/null
+ask 0; is "the screen has come: the next start is text, too" "$(drew; idle; word saved; word con)" "drawn 1
+1
+none"; ask 69; is "it has not: the desktop comes, and it is said" "$(drew; idle; word word; grep -c 'has not given the screen back' "$W/con")" "drawn 1
+none
+1"; off3; ask 0; is "after an ordinary start it is prepared again" "$(MARK=0 drew; idle; asked; word saved; first)" "drawn 1
+none
+1
+console"; off3; ask 0; is "but not without such a driver" "$(HANDS= MARK=0 drew; idle; word word; first)" "drawn 1
+none
+mixed"
+# FileVault and no monitor: the serial port is the console
+export HANDS=; for l in "No No|serial=3|on" "No No|serial=0x13|on" "start|serial=3|on" "No No|serial=1|off" "No No|serial=2|off" "No No||off" "No No|serial=3 serial=0|off" "No Yes|serial=3|off" "Yes No|serial=3|off" "No|serial=3|off" "|serial=3|off" "Maybe No|serial=3|off"; do
+    IFS='|' read -r m a w <<< "$l"; is "monitors '$m', '$a'" "$(MON=$m line filevault "$a")" "$w"; done
+is "no display at all" "$(NODISPLAY=1 line filevault serial=3; NODISPLAY=1 line filevault ""; NODISPLAY=1 NOGROUP=1 line filevault serial=3)" "on
+off
+off"
+"$B" desktop > /dev/null; fresh; export MON="No No"; is "console with it, by the serial port" "$(ARGS=serial=3 code "$B" console; first)" "0
+console"; "$B" desktop > /dev/null; is "not on the serial port: refused" "$(ARGS= no "$B" console)" "$N"; is "with a monitor: refused, as ever" "$(MON="No Yes" ARGS=serial=3 no "$B" console)" "$N"; fresh; ARGS=serial=3 "$B" console > /dev/null
+WAS=$K; K="$K serial=3"; ask 0; is "its next start is text, too, and no driver is asked" "$(drew; idle; asked; word saved; word con)" "drawn 1
+none
+1
+none"; ask 0; is "a monitor has come that stays with the page: the desktop, and it is said" "$(MON="No Yes" drew; idle; word word; grep -c 'FileVault is on' "$W/con")" "drawn 1
+none
+1"; K=$WAS; unset MON; export HANDS=Yes; "$B" desktop > /dev/null; fresh; "$B" console > /dev/null; unset VAULT
+rm -f "$W/asked"; is "console runs the helper once before, without asking for the screen" "$(code "$B" console; cat "$W/asked"; rm -f "$W/asked"; HANDS= code "$B" console; word asked)" "0
+nonint is_pi
+0
+none"
+# for one start
+"$B" desktop > /dev/null; fresh; is "once" "$("$B" console --once | grep -c 'for the next start only'; T; line once ""; word saved; first)" "1
+:iM=P/boot-mode prompt --once:im=
+on
+1
+console"; is "a prompt in this very start leaves it" "$(MARK=0 drew; idle; word saved; first)" "drawn 1
+1
+console"; ask 0; is "in that start: said, and nothing prepared" "$(ARGS=$K "$B" prompt --once | od -An -c | tr -d ' \n' | grep -c 'J.*Thisstartwiththetextloginwaschosenforonce.*comes.\\r\\n$'; idle; word word; word con)" "1
+none
+none"; is "at each prompt of it" "$(ARGS=$K "$B" prompt --once | grep -c 'chosen for once'; ARGS=$K "$B" prompt | grep -c 'chosen for once')" "1
+0"; off3; ask 0; is "the start after it: all of it goes out" "$(MARK=0 drew; idle; first; word word; code cmp /etc/gettytab "$W/gettytab")" "drawn 1
+desktop
+none
+0"; is "with the other words" "$("$B" console --autologin tester --messages --once > /dev/null; T; line once ""; S messages; S autologin)" ":iM=P/boot-mode prompt --messages --once:al=tester:im=
+on
+on
+tester"; is "console without it: for good" "$("$B" console > /dev/null; T; line once "")" ":iM=P/boot-mode prompt:im=
+off"; unset MARK HANDS; "$B" desktop > /dev/null; fresh
 is "wrong word" "$(code "$B" windows)" 2; is "no word" "$(code "$B")" 2
 [ $bad = 0 ] && echo "ALL OK" || { echo "NOT OK"; exit 1; }

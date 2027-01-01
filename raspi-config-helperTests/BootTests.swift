@@ -11,6 +11,14 @@ struct BootTests {
         Tool(board: SimulatedBoard(), mac: SimulatedMac(automaticLogin: automaticLogin), bootMode: source, isRoot: isRoot, user: "pi").run(["nonint"] + words)
     }
 
+    @Test func withFileVault() {
+        for works in [false, true] {
+            let source = SimulatedBootMode(.init(next: .set(.desktop), now: .desktop, hasKeyboard: true, worksWithFileVault: works), concerns: [.fileVault])
+            let result = run(["do_boot_behaviour", "B1"], source)
+            #expect((result.status == 0) == works && source.calls.isEmpty == !works && result.error.contains(Tool.withFileVault) == works && result.error.contains("not possible with it here") == !works)
+        }
+    }
+
     @Test func questions() {
         #expect(run(["get_boot_cli"], .init(desktop)).output == "1\n" && run(["get_boot_cli"], .init(console)).output == "0\n" && run(["get_boot_cli"], .init(nil)).output == "1\n")
         for next in [BootModeStatus.Next.mixed, .unknown] {

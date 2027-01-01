@@ -21,7 +21,7 @@ On a Pi, most of it needs drivers, which are projects of their own. Without a dr
 - If Raspberry Pi OS has set up A/B updates of the bootloader on this Pi, a change from macOS takes them away again. The next A/B update there sets them up anew. The settings stay.
 - macOS cannot keep exact times for a program. pigpio's waves are refused with an error; lgpio's waves run, but their times are only rough.
 - With `sudo`, `raspi-config` sets the keyboard and the language for the login window and for new accounts too. That has not been tried on a Raspberry Pi yet.
-- The text console, which is macOS without its desktop, needs a loader and a kernel that can start with it. Without them, `raspi-config` refuses it and Pi Settings doesn't show it. It is refused with FileVault, too.
+- The text console, which is macOS without its desktop, needs a loader and a kernel that can start with it. Without them, `raspi-config` refuses it and Pi Settings doesn't show it. With FileVault it also needs a display driver that can give the screen back.
 - Changing the Wi-Fi network from the Pi itself has been tried on one, but not over a connection that uses the same Wi-Fi, and not with hidden networks or ones with WPA3 only.
 - Cameras, displays on the display connectors and sound over I2S are not supported.
 - The green light does not flash with the disks.
@@ -37,7 +37,7 @@ To choose it, open Pi Settings, "Startup", and set "macOS starts with" to the te
 - **The way back:** Pi Settings needs the desktop. At the text console, with only a monitor and a keyboard, log in, type `sudo raspi-config`, choose System Options, Boot and Desktop, then Finish, and let it restart. Over SSH it is the same, or in one line: `sudo raspi-config nonint do_boot_target B2`.
 - If the power goes in the first seconds of a start, the desktop can come once in its place. The text login is on behind it, on the serial port too, and so is an automatic login there. The start after that has the text console again, unless you choose the desktop.
 - If macOS stops before the login appears, the next start can have the text console once more, as the choice is used up only when macOS saves its settings. After two such starts in a row without the power going off, the desktop comes. If you pull the plug each time it does not, and no key helps against that yet. It has not been seen so far.
-- With FileVault it is not possible. Go back to the desktop before you turn on FileVault.
+- With FileVault, its page for the password comes first, as always. After it the text console takes the screen, and you log in there once more. That takes a display driver that can give the screen back; without one it is refused, and then go back to the desktop before you turn on FileVault. At the page you have your own keyboard layout, at the text console the US one: a password with letters such as ä works at the page alone.
 - The keyboard always has the US layout there. Type your password as on a US keyboard, whatever is printed on yours: with a German one, y and z are swapped, and - is the key to the right of 0. Letters such as ä or ß can't be typed. Nothing is shown while you type a password, so try such letters first where the login asks for the name.
 - An account without a password can't log in there.
 - The letters are small on a 4K display. macOS's kernel has one size only.

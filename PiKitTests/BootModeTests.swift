@@ -129,6 +129,12 @@ struct BootModeTests {
 
     @Test func obstacles() {
         #expect(BootModeConcern.allCases.allSatisfy { $0.isObstacle(worksByHand: false) })
+        // FileVault: what the display driver can do decides, and nothing else.
+        for works in [false, true] {
+            let status = BootModeStatus(output: "next: desktop\nnow: desktop\nkeyboard-next: on\nscreen: on\nfilevault: \(works ? "on" : "off")\n")
+            #expect(status?.worksWithFileVault == works && status?.refusesConsole([.fileVault]) == !works && status?.standing([.fileVault, .noRemoteLogin]) == (works ? [.noRemoteLogin] : [.fileVault, .noRemoteLogin]))
+            #expect(status?.refusesConsole([.fileVault, .noPassword]) == true)
+        }
         #expect(BootModeConcern.allCases.filter { $0.isObstacle(worksByHand: true) } == [.noPassword, .unknownUser, .fileVault])
         for (keyboard, screen) in [(true, true), (true, false), (false, true), (false, false)] {
             let status = BootModeStatus(next: .set(.desktop), now: nil, hasKeyboard: keyboard, hasScreen: screen)

@@ -137,11 +137,13 @@ struct Tool {
         case .mixed, .unknown: ["But it is not clear how macOS will start. For the desktop: \(SystemBootMode.wayBack)"]
         }
         // Where nobody is brought anyway, SSH does not help.
-        return [aboutTheKeyboard(status)] + concerns.filter { status.allowsConsole || $0.isObstacle(worksByHand: true) }.map(text) + ["So nothing was changed"] + wayBack
+        return [aboutTheKeyboard(status)] + status.standing(concerns).filter { status.allowsConsole || $0.isObstacle(worksByHand: true) }.map(text) + ["So nothing was changed"] + wayBack
     }
 
     /// Said to everybody who is brought there: it is less strict, and they have to know.
     static let aboutTheProtection = "In a start with the text console root can do more than macOS normally allows: switch off, stop and signal Apple's own services, as with System Integrity Protection off. Not every effect of that has been checked. The next start with the desktop is as strict as always. While macOS starts, its messages, network addresses among them, are on the screen before anybody has logged in"
+
+    static let withFileVault = "FileVault is on. Its page for the password comes first, and after it you log in once more at the text console, there with the US layout"
 
     static let wayBack = "To get back, type: sudo raspi-config. Choose System Options, Boot and Desktop, then Finish, and restart. In one line: \(SystemBootMode.wayBack), and restart"
 
@@ -159,7 +161,7 @@ struct Tool {
         case .noRemoteLogin: "Remote Login, which is SSH, is off. Turn it on in System Settings, General > Sharing."
         case .notAllowed: "Remote Login, which is SSH, is on, but not for this account. Add it in System Settings, General > Sharing."
         case .unknownUser: "Root started this, and nobody knows which account will log in. Start it with sudo from that account."
-        case .fileVault: "FileVault is on, or macOS does not say that it is off. The text console is not possible with FileVault."
+        case .fileVault: "FileVault is on, or macOS does not say that it is off. The text console is not possible with it here, as the display driver cannot give the screen back after the page for the password."
         }
     }
 
@@ -234,7 +236,7 @@ struct Tool {
                 if let refusal = Self.refusal(status, concerns) {
                     return ends(Self.notHere, refusal + Self.aboutTheLoginThatStays(status))
                 }
-                notes = [Self.aboutTheKeyboard(status), Self.aboutTheProtection] + ((isSet ? status.autologin : autologin).map { [Self.aboutTheLogin($0)] } ?? []) + concerns.map(Self.text) + [Self.wayBack]
+                notes = [Self.aboutTheKeyboard(status), Self.aboutTheProtection] + ((isSet ? status.autologin : autologin).map { [Self.aboutTheLogin($0)] } ?? []) + (concerns.contains(.fileVault) ? [Self.withFileVault] : []) + status.standing(concerns).map(Self.text) + [Self.wayBack]
             }
             if !isSet {
                 do throws(BootModeError) {

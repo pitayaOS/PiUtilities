@@ -9,10 +9,11 @@
 #             "keyboard: on|off": whether a keyboard types at a text login of THIS start (Apple's own path, boot argument hid-legacy-shim=1); at a desktop: off
 #             "keyboard-next: on|off": whether it will in the next start: in console mode, or, asked before the switch, if "console" is chosen now
 #             "screen: on|off": whether the text login comes to the screen: the loader sees to it, else this start's boot arguments say it (off: serial output on, and no vcmirror=1)
-#             "autologin: off|<user>" and "messages: on|off": what the text login does, see console
-#   console [--autologin <user>] [--messages]   the text login; the window system does not start. --autologin: that account is logged in without a password,
+#             "filevault: on|off": whether the text login is possible with FileVault: the display driver gives the screen back after the page for the password, or there is no monitor and the console is on the serial port
+#             "autologin: off|<user>", "messages: on|off" and "once: on|off": what the text login does, see console
+#   console [--autologin <user>] [--messages] [--once]   the text login; the window system does not start. --autologin: that account is logged in without a password,
 #             for whoever is at the screen, the keyboard or the serial port. --messages: the kernel's messages go on coming, on the screen and the serial port.
-#             What is not given is off, also if it was on before. It holds until "desktop". In a start with the text login launchd treats root as with System Integrity
+#             --once: for one start, and then the desktop again. What is not given is off, also if it was on before. Without --once it holds until "desktop". In a start with the text login launchd treats root as with System Integrity
 #             Protection off, not every effect of that is known, and macOS's messages, network addresses among them, are on the screen before anybody has logged in
 #   desktop   the login window, as macOS comes. Always writes the whole state, so it also mends a half-set one
 # Ends with 0: done, or status is clear; 1: failed (console then puts back what it changed) or status is unknown; 2: wrong words; 3: status is mixed; 4: needs root.
@@ -27,12 +28,13 @@
 #    login sets it again once in each start, also behind a desktop that came because the power went before that, "desktop" takes it away before all else: with the word alone the login window would come, and get each key twice.
 # 3. One word in /etc/gettytab, before each prompt: "boot-mode prompt", which clears the screen and, if the kernel has the switch kern.consmute, keeps the kernel's messages off it.
 # Refused, with nothing changed: without a loader that can do all of it (pitaya-text = <2> in /chosen; a 1 is an older one, which gives the keyboard alone), without a kernel that
-# knows the mark (kern.text_start), and with FileVault, where launchd could not read its list before somebody has logged in.
+# knows the mark (kern.text_start), and with FileVault, unless the display driver says that it can give the screen back, or that there is no monitor while this start has its console on the serial port. There the page for the password comes first, and macOS's window
+# system draws it. When that has gone, its last picture would stay, with the text login unseen behind it. So the prompt asks the driver for the screen, through raspi-config-helper
 # After "desktop" launchd's list says in words what Apple's own files say (getty off, the others on), also where it had no entry before.
 PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH
 # logind opens the login window, but only at its first run after the start; without a WindowServer that run would end in a crash
 GETTY=com.apple.getty; WINDOWS="com.apple.WindowServer com.apple.loginwindow com.apple.logind"; TAB=/etc/gettytab
-JOB=/Library/LaunchDaemons/boot-mode.keys.plist; RUN=/var/run/boot-mode.word; LOOKED=/var/run/boot-mode.looked; CON=/dev/console   # RUN is there: the next start has the keyboard; macOS empties the folder at each start
+JOB=/Library/LaunchDaemons/boot-mode.keys.plist; RUN=/var/run/boot-mode.word; LOOKED=/var/run/boot-mode.looked; SCREEN=/var/run/boot-mode.screen; CON=/dev/console   # RUN is there: the next start has the keyboard; macOS empties the folder at each start
 MINE='iM=[^:]*/boot-mode prompt[^:]*:\(al=[^:]*:\)\{0,1\}'
 
 say() { printf '%s\n' "$*"; }
@@ -56,7 +58,7 @@ set_tab() {   # <sed command>: a copy beside gettytab, with its owner and mode, 
     rm -f "$new"; return $tab
 }
 tab_on() {    # only into Apple's entry "default", and not if somebody has an iM of their own there. A boot-mode of another path goes out first: getty runs it as root
-    want="iM=$self prompt$loud:${user:+al=$user:}"
+    want="iM=$self prompt$loud$once:${user:+al=$user:}"
     [ "$(grep -o "$MINE" "$TAB")" = "$want" ] && return 0
     tab_off || return 1
     entry=$(sed -n '/^default:/,/[^\\]$/p' "$TAB")
@@ -75,7 +77,30 @@ KEY=$(ioreg -p IODeviceTree -rn chosen -d 1 -k apfs-preboot-uuid 2> /dev/null | 
 loads() { [ -n "$KEY" ] && ioreg -p IODeviceTree -rn chosen -d 1 -k pitaya-text 2> /dev/null | grep -q '"pitaya-text" = <02000000>'; }   # it can do all that a text start takes, and macOS can save its settings
 marks() { sysctl -n kern.text_start > /dev/null 2>&1; }   # the kernel knows the mark
 knows() { loads && marks; }
-open_disk() { fdesetup isactive > /dev/null 2>&1; [ $? = 1 ]; }   # 1 is a clear no: FileVault is off
+marked() { [ "$(sysctl -n kern.text_start 2> /dev/null)" = 1 ]; }   # this is a text start
+hands_back() { [ -x "$HELP" ] && ioreg -r -c BroadcomBCM2712Display -d 1 -k "Text Console Supported" 2> /dev/null | grep -q '"Text Console Supported" = Yes'; }   # the display driver can give the screen back to the text
+number() { case "$1" in 0[xX]*) case "${1#??}" in "" | *[!0-9a-fA-F]*) echo 0;; *) echo "$1";; esac;; 0* | "" | *[!0-9]*) echo 0;; *) echo "$1";; esac; }   # as the kernel reads it; what it cannot read counts as 0
+no_monitor() {   # only if it is certain. The display driver's own words: about both ports, or that there was none when the Pi started. Or there is no display at all, so nothing can have drawn a page (ioreg has answered: KEY)
+    d=$(ioreg -w 0 -r -c BroadcomBCM2712FirmwareScreen -d 1 2> /dev/null)
+    case "$d" in *'"Monitor at HDMI 0" = No'*) case "$d" in *'"Monitor at HDMI 1" = No'*) return 0;; esac;; esac
+    case "$d" in *"\"Why the Firmware's Picture\" = \"no monitor was at either port at the start\""*) return 0;; esac
+    [ -n "$KEY" ] && [ -z "$d" ] && ! ioreg -r -c IOMobileFramebuffer -d 1 2> /dev/null | grep -q '^+-o'
+}
+by_wire() { [ $(($(number "$(arg serial)") & 3)) = 3 ] && no_monitor; }   # the text login is on the serial port, which also takes what is typed there, and there is no screen that could keep the page's picture
+with_vault() { hands_back || by_wire; }
+disk_ok() { fdesetup isactive > /dev/null 2>&1; case $? in 1) return 0;; 0) with_vault;; *) return 1;; esac; }   # 1 is a clear no: FileVault is off. 0: it is on. Else macOS does not say
+screen_back() {   # before the prompt is drawn: the screen for the text, if FileVault's page has had it. Two seconds at most, and the login comes in every case: on the serial port and by ssh it is needed most if the screen is wrong
+    marked && hands_back && safe "$HELP" || return 0
+    here="$SCREEN.$$"; rm -f "$here"
+    {   trap '' HUP INT; i=0
+        while "$HELP" show-text-console; r=$?; [ $r = 75 ] && [ $i -lt 30 ]; do i=$((i + 1)); sleep 1; done   # 75: the page's window system has not gone yet
+        [ $r != 0 ] || leave "$SCREEN"
+        leave "$here"; sleep 1
+        [ $r != 0 ] || [ ! -e "$here" ] || printf '\033[H\033[2JPress Return for the login.\r\n' > "$CON"   # nobody waited for it any more: the prompt was drawn while nobody could see it
+        rm -f "$here"
+    } > /dev/null 2>&1 &
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ ! -e "$here" ] || { rm -f "$here"; return; }; sleep 0.1; done
+}
 
 leave() { rm -f "$1"; (set -C; : > "$1"); }   # a file of ours in /var/run, where others than root can write too: always a new one, and never through a link
 no_word() {   # an older loader looks for the word without the volume group
@@ -102,9 +127,10 @@ word_again() {   # at the prompt, in the background: the loader has used the wor
         chosen || return 0
         if ! knows; then why="the loader or the kernel cannot start with a text login any more"; break; fi
         fdesetup isactive > /dev/null 2>&1; v=$?   # 0: on. 1: off. Else it has not answered, which can be early in a start
-        if [ $v = 0 ]; then why="FileVault is on"; break; fi   # switched on since: the word alone would leave nobody a keyboard for the password that opens the disk
-        if [ $v = 1 ]; then why=; else why="macOS does not say whether FileVault is off"; fi
-        if [ $v = 1 ] && { [ "$(mode)" = console ] || windows_off && sync; } && keys_next 1 2> /dev/null; then
+        # With FileVault only where the screen comes back, and in a text start only after it has come; or without a monitor, by the serial port
+        if [ $v = 0 ] && ! with_vault; then why="FileVault is on"; break; fi
+        ok=; case $v in 1) ok=1; why=;; 0) if ! marked || [ -e "$SCREEN" ] || by_wire; then ok=1; why=; else why="FileVault is on, and the display driver has not given the screen back"; fi;; *) why="macOS does not say whether FileVault is off";; esac
+        if [ -n "$ok" ] && { [ "$(mode)" = console ] || windows_off && sync; } && keys_next 1 2> /dev/null; then
             chosen || { keys_next 0; for s in $WINDOWS; do launchctl enable "system/$s"; done; }   # "desktop" came in between
             return
         fi
@@ -112,6 +138,11 @@ word_again() {   # at the prompt, in the background: the loader has used the wor
     done
     [ -e "$RUN.told" ] || printf '\r\nAfter a restart the desktop comes: %s.\r\n' "${why:-macOS could not save the setting for the text login}" > "$CON"
     leave "$RUN.told"
+}
+once_over() {   # chosen for one start: nothing is prepared for the next one, and in that next one what is left goes out
+    [ ! -e "$RUN" ] || return 0   # chosen in this very start
+    if marked; then :   # the prompt says it
+    elif chosen; then keys_next 0; to_desktop; fi
 }
 no_keys() {   # with Apple's path each connected keyboard is an IOHIKeyboard in the kernel. None after 20 s (a receiver that did not start, for one): say it, once in each start
     shim && [ ! -e "$LOOKED" ] || return 0
@@ -122,10 +153,8 @@ next_keys() { knows || return 1; [ "$1" != console ] || [ -e "$RUN" ]; }
 
 screen() {   # with serial output on the console is the serial port, and the kernel copies it to the screen only with vcmirror=1; the last of two equal arguments counts
     ! knows || return 0
-    s=0; v=0; set -f
-    for a in $(sysctl -n kern.bootargs 2> /dev/null); do case "$a" in serial=*) s=${a#*=};; vcmirror=*) v=${a#*=};; esac; done; set +f
-    case "$s" in 0[xX]*) case "${s#??}" in "" | *[!0-9a-fA-F]*) s=0;; esac;; 0* | "" | *[!0-9]*) s=0;; esac
-    [ $((s & 1)) = 0 ] || [ "$v" != 0 ]
+    s=$(number "$(arg serial)"); v=$(arg vcmirror)
+    [ $((s & 1)) = 0 ] || [ "${v:-0}" != 0 ]
 }
 
 # The word in gettytab goes first: while it is there, the prompt takes the text login for what was chosen
@@ -151,18 +180,19 @@ safe() {   # <file>: root runs it, so it and every folder above it must be root'
 }
 need_root() { [ "$(id -u)" = 0 ] || { fail "needs root: sudo $0 $1"; exit 4; }; }
 
-self=$(cd "$(dirname "$0")" && pwd -P)/boot-mode
-user=; loud=; bad=0; word=${1:-}; [ $# = 0 ] || shift
+self=$(cd "$(dirname "$0")" && pwd -P)/boot-mode; HELP=${self%/*}/raspi-config-helper
+user=; loud=; once=; bad=0; word=${1:-}; [ $# = 0 ] || shift
 while [ $# -gt 0 ]; do
     case "$word $1" in
         "console --messages") loud=" --messages";;
         "console --autologin") user=${2:-}; [ $# -gt 1 ] && shift; case "$user" in "" | -* | *[!A-Za-z0-9._-]*) bad=1;; esac;;
         "prompt --messages") loud=" --messages";;
+        "console --once" | "prompt --once") once=" --once";;
         *) bad=1;;
     esac
     shift
 done
-[ -n "$word" ] && [ $bad = 0 ] || { sed -n '5,18s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[ -n "$word" ] && [ $bad = 0 ] || { sed -n '5,19s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 case "$word" in
     status)
         m=$(mode); say "next: $m"; list=$(launchctl print-disabled system 2> /dev/null)
@@ -172,9 +202,10 @@ case "$word" in
         p=$(grep -o "$MINE" "$TAB")
         if [ -z "$p" ]; then say "clean prompt: off"; elif [ "${p#"iM=$self prompt"}" = "$p" ]; then say "clean prompt: on, by another copy, $p: run console or desktop again with this one"; elif sysctl -n kern.consmute > /dev/null 2>&1; then say "clean prompt: on"; else say "clean prompt: on, but this kernel cannot keep its messages away"; fi
         say "keyboard: $(word shim)"; say "keyboard-next: $(word next_keys "$m")"
-        say "screen: $(word screen)"
+        say "screen: $(word screen)"; say "filevault: $(word with_vault)"
         case "$p" in *:al=*) p2=${p##*:al=}; say "autologin: ${p2%:}";; *) say "autologin: off";; esac
-        case "$p" in "" | *" --messages:"*) say "messages: on";; *) if sysctl -n kern.consmute > /dev/null 2>&1; then say "messages: off"; else say "messages: on"; fi;; esac
+        case "$p" in *" --once:"*) say "once: on";; *) say "once: off";; esac
+        case "$p" in "" | *" --messages:"* | *" --messages --once:"*) say "messages: on";; *) if sysctl -n kern.consmute > /dev/null 2>&1; then say "messages: off"; else say "messages: on"; fi;; esac
         [ "$m" != mixed ] || exit 3;;
     console)
         need_root console
@@ -185,10 +216,12 @@ case "$word" in
         fi
         loads || { fail "this loader cannot start macOS with a text login, or macOS cannot save its settings. Nothing was changed"; exit 1; }
         marks || { fail "this kernel cannot start macOS with a text login. Nothing was changed"; exit 1; }
-        open_disk || { fail "FileVault is on, or macOS does not say that it is off. A text login is not possible with it. Nothing was changed"; exit 1; }
+        disk_ok || { fail "FileVault is on, or macOS does not say that it is off. A text login is not possible with it here, as the display driver cannot give the screen back after the page for the password. Without a monitor it is possible if macOS has its console on the serial port (boot argument serial=3). Nothing was changed"; exit 1; }
         say "In a start with the text login macOS's launchd treats root as with System Integrity Protection off, and not every effect of that is known. The next start with the desktop is as strict as always"
         say "While macOS starts, its messages, network addresses among them, are on the screen before anybody has logged in"
-        if to_console && [ "$(mode)" = console ]; then sync; say "console, from the next start on. Back: sudo $self desktop"
+        # macOS looks at a program before its very first run, and that can take seconds. Better now than in the start with the text login
+        ! hands_back || ! safe "$HELP" || "$HELP" nonint is_pi > /dev/null 2>&1
+        if to_console && [ "$(mode)" = console ]; then sync; if [ -n "$once" ]; then say "console, for the next start only. Back before that: sudo $self desktop"; else say "console, from the next start on. Back: sudo $self desktop"; fi
         else
             fail "it did not work, back to the desktop"
             keys_next 0 || fail "the setting for the text login's keyboard is still there, and each key would come twice. Type: sudo nvram -d $left; sudo nvram -s"
@@ -205,8 +238,11 @@ case "$word" in
     prompt)   # getty calls this
         if [ "$(id -u)" = 0 ]; then
             if [ -n "$loud" ]; then sysctl kern.consmute=0; else sysctl kern.consmute=1; fi > /dev/null 2>&1   # a kernel without it: nothing
-            { trap '' HUP INT; word_again; no_keys; } > /dev/null 2>&1 &
+            screen_back
+            { trap '' HUP INT; if [ -n "$once" ]; then once_over; else word_again; fi; no_keys; } > /dev/null 2>&1 &
         fi
-        printf '\033[H\033[2J';;
+        printf '\033[H\033[2J'
+        # above the prompt: behind it, the cursor would no longer stand at "login:"
+        [ -z "$once" ] || ! marked || [ -e "$RUN" ] || printf 'This start with the text login was chosen for once. After a restart the desktop comes.\r\n';;
     *) fail "unknown word: $word"; exit 2;;
 esac

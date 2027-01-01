@@ -47,6 +47,8 @@ if let update = ProcessInfo.processInfo.environment["RASPI_CONFIG_SIMULATED_UPDA
 let arguments = Array(CommandLine.arguments.dropFirst())
 let result: ToolResult = if arguments.first == "whiptail" {
     Whiptail(Array(arguments.dropFirst()))?.run() ?? ToolResult(error: "raspi-config: whiptail was called in a way that it does not know\n", status: 255)
+} else if arguments == ["show-text-console"] {
+    TextScreen().run()
 } else if arguments.first == "rpi-eeprom-config" {
     config.run(Array(arguments.dropFirst()))
 } else if let answer = BootloaderFacts.run(arguments, board: tool.board) {

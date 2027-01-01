@@ -38,6 +38,8 @@ public struct BootModeStatus: Hashable, Sendable {
     public var hasKeyboard = false
     /// Whether the text console will be on the screen. With some boot arguments it is on the serial port only.
     public var hasScreen = true
+    /// Whether it is possible with FileVault: the display driver has to give the screen back after the page for the password.
+    public var worksWithFileVault = false
     /// Whether somebody can log in there by hand after the next start. Otherwise it takes SSH.
     public var worksByHand: Bool { hasKeyboard && hasScreen }
     /// Nobody is brought where no login by hand works. Whoever is there already may set it again: that can end an automatic login, and bring the keyboard back.
@@ -47,16 +49,20 @@ public struct BootModeStatus: Hashable, Sendable {
 
     /// Whether the text console cannot be chosen with what stands against it.
     public func refusesConsole(_ concerns: [BootModeConcern]) -> Bool {
-        !allowsConsole || concerns.contains { $0.isObstacle(worksByHand: true) }
+        !allowsConsole || standing(concerns).contains { $0.isObstacle(worksByHand: true) }
     }
+
+    /// Those that really stand against it here.
+    public func standing(_ concerns: [BootModeConcern]) -> [BootModeConcern] { concerns.filter { $0 != .fileVault || !worksWithFileVault } }
     /// Who is logged in without a password wherever a text login runs. Not known if there is an obstacle.
     public var autologin: String?
 
-    public init(next: Next, now: BootMode?, hasKeyboard: Bool = false, hasScreen: Bool = true, autologin: String? = nil, obstacle: Obstacle? = nil) {
+    public init(next: Next, now: BootMode?, hasKeyboard: Bool = false, hasScreen: Bool = true, worksWithFileVault: Bool = false, autologin: String? = nil, obstacle: Obstacle? = nil) {
         self.next = next
         self.now = now
         self.hasKeyboard = hasKeyboard
         self.hasScreen = hasScreen
+        self.worksWithFileVault = worksWithFileVault
         self.autologin = autologin
         self.obstacle = obstacle
     }
@@ -99,6 +105,7 @@ public struct BootModeStatus: Hashable, Sendable {
         now = BootMode(rawValue: String(lines[1].dropFirst(5)))
         hasKeyboard = lines.dropFirst(2).contains("keyboard-next: on")
         hasScreen = !lines.dropFirst(2).contains("screen: off")
+        worksWithFileVault = lines.dropFirst(2).contains("filevault: on")
         let user = lines.dropFirst(2).first { $0.hasPrefix("autologin: ") }?.dropFirst(11)
         autologin = next == .set(.desktop) || user == "off" ? nil : user.map(String.init)        // the way back by hand leaves it there, and nothing reads it
     }
@@ -120,7 +127,7 @@ public enum BootModeConcern: Hashable, CaseIterable, Sendable {
     case notAllowed
     /// It was started by root, and nobody knows who will want to log in.
     case unknownUser
-    /// It is on, or macOS did not say. The text console is not possible with it.
+    /// It is on, or macOS did not say. Whether the text console is possible with it, the display driver decides: `BootModeStatus.worksWithFileVault`.
     case fileVault
 
     /// Whoever goes on would be locked out.
@@ -151,7 +158,7 @@ extension BootModeSource {
 /// The command `boot-mode`, which belongs to root and does the work. It is a script, in the folder boot-mode of this repository.
 ///
 /// `boot-mode status` prints first `next: desktop`, `console`, `mixed` or `unknown`, then `now: ` with one of the two modes or another word. After these there can be
-/// `keyboard-next: on`, `screen: off` and `autologin: ` with a user or `off`. `boot-mode desktop` and `boot-mode console [--autologin <user>]` set what comes from
+/// `keyboard-next: on`, `screen: off`, `filevault: on` and `autologin: ` with a user or `off`. `boot-mode desktop` and `boot-mode console [--autologin <user>]` set what comes from
 /// the next start on, until it is changed. They end with 0, with 2 for wrong arguments, 4 without root, and otherwise with the reason as an error.
 ///
 /// The loader is the program that starts macOS on the Pi. If macOS's settings (nvram) have `pitaya-text-` and the first 8 letters of this macOS's

@@ -145,6 +145,15 @@ struct BootModeControllerTests {
         #expect(source.calls.isEmpty && controller.question?.canGoOn == false)
     }
 
+    @Test func withFileVault() async {
+        let source = SimulatedBootMode(.init(next: .set(.desktop), now: .desktop, hasKeyboard: true, worksWithFileVault: true), concerns: [.fileVault])
+        let controller = await open(source)
+        await controller.choose(.console)
+        #expect(controller.question?.canGoOn == true && controller.question.map(Wording.text)?.contains("you log in once more") == true)
+        await controller.confirm()
+        #expect(source.calls == [.console] && controller.obstacles.isEmpty)
+    }
+
     /// The rule hangs on what boot-mode says of the next start.
     @Test func withAKeyboard() async {
         let source = SimulatedBootMode(.init(next: .set(.desktop), now: .desktop, hasKeyboard: true), concerns: [.noRemoteLogin])
