@@ -217,7 +217,8 @@ none"
 # with FileVault
 is "FileVault, and the driver can: told" "$(line filevault ""; HANDS= line filevault "")" "on
 off"; "$B" desktop > /dev/null; export VAULT=0; is "console with it" "$(code "$B" console; first)" "0
-console"; "$B" desktop > /dev/null; is "without such a driver: refused" "$(HANDS= no "$B" console)" "$N"; is "FileVault does not answer: refused" "$(VAULT=2 no "$B" console)" "$N"; fresh; "$B" console > /dev/null
+console"; is "and says that it is experimental, only with FileVault" "$("$B" console | grep -c 'experimental.*restart.*desktop$'; VAULT=1 "$B" console | grep -c experimental)" "1
+0"; "$B" desktop > /dev/null; is "without such a driver: refused" "$(HANDS= no "$B" console)" "$N"; is "FileVault does not answer: refused" "$(VAULT=2 no "$B" console)" "$N"; fresh; "$B" console > /dev/null
 ask 0; is "the screen has come: the next start is text, too" "$(drew; idle; word saved; word con)" "drawn 1
 1
 none"; ask 69; is "it has not: the desktop comes, and it is said" "$(drew; idle; word word; grep -c 'has not given the screen back' "$W/con")" "drawn 1

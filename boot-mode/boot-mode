@@ -219,6 +219,7 @@ case "$word" in
         disk_ok || { fail "FileVault is on, or macOS does not say that it is off. A text login is not possible with it here, as the display driver cannot give the screen back after the page for the password. Without a monitor it is possible if macOS has its console on the serial port (boot argument serial=3). Nothing was changed"; exit 1; }
         say "In a start with the text login macOS's launchd treats root as with System Integrity Protection off, and not every effect of that is known. The next start with the desktop is as strict as always"
         say "Background services that don't come from Apple may not start there: macOS refuses those that are signed only on the Mac they were built on. They run again with the desktop"
+        ! fdesetup isactive > /dev/null 2>&1 || say "This is experimental: with FileVault, only a single start with the text console has been tried. If the text login doesn't appear after the password, restart, and the desktop should come. Or go back over SSH: sudo $self desktop"
         say "While macOS starts, its messages, network addresses among them, are on the screen before anybody has logged in"
         # macOS looks at a program before its very first run, and that can take seconds. Better now than in the start with the text login
         ! hands_back || ! safe "$HELP" || "$HELP" nonint is_pi > /dev/null 2>&1

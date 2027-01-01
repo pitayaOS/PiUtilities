@@ -210,7 +210,7 @@ extension Wording {
     static func text(_ question: BootModeController.Question) -> String {
         // Where nobody is brought anyway, SSH does not help.
         let concerns = question.status.standing(question.concerns).filter { question.status.allowsConsole || $0.isObstacle(worksByHand: true) }
-        let fileVault = question.concerns.contains(.fileVault) ? [String(localized: "FileVault is on. Its page for the password comes first, and after it you log in once more at the text console, there with the US layout.")] : []
+        let fileVault = question.concerns.contains(.fileVault) ? [String(localized: "FileVault is on. Its page for the password comes first, and after it you log in once more at the text console, there with the US layout.\n\nThis is experimental: with FileVault, only a single start with the text console has been tried. If the text login doesn't appear after the password, restart, and the desktop should come. Or go back over SSH.")] : []
         let last = question.canGoOn ? fileVault + [protection, wayBack(byHand: true)] : []
         return ([login(question.status)] + concerns.map(text) + last).joined(separator: "\n\n")
     }

@@ -15,7 +15,7 @@ struct BootTests {
         for works in [false, true] {
             let source = SimulatedBootMode(.init(next: .set(.desktop), now: .desktop, hasKeyboard: true, worksWithFileVault: works), concerns: [.fileVault])
             let result = run(["do_boot_behaviour", "B1"], source)
-            #expect((result.status == 0) == works && source.calls.isEmpty == !works && result.error.contains(Tool.withFileVault) == works && result.error.contains("not possible with it here") == !works)
+            #expect((result.status == 0) == works && source.calls.isEmpty == !works && result.error.contains(Tool.withFileVault) == works && result.error.contains("experimental") == works && result.error.contains("not possible with it here") == !works)
         }
     }
 
