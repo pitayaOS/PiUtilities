@@ -141,7 +141,7 @@ struct Tool {
     }
 
     /// Said to everybody who is brought there: it is less strict, and they have to know.
-    static let aboutTheProtection = "In a start with the text console root can do more than macOS normally allows: switch off, stop and signal Apple's own services, as with System Integrity Protection off. Not every effect of that has been checked. The next start with the desktop is as strict as always. While macOS starts, its messages, network addresses among them, are on the screen before anybody has logged in"
+    static let aboutTheProtection = "In a start with the text console root can do more than macOS normally allows: switch off, stop and signal Apple's own services, as with System Integrity Protection off. Not every effect of that has been checked. The next start with the desktop is as strict as always. Background services that don't come from Apple may not start there: macOS refuses those that are signed only on the Mac they were built on. They run again with the desktop. While macOS starts, its messages, network addresses among them, are on the screen before anybody has logged in"
 
     static let withFileVault = "FileVault is on. Its page for the password comes first, and after it you log in once more at the text console, there with the US layout"
 

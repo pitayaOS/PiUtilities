@@ -198,7 +198,7 @@ extension Wording {
 
     /// Said to everybody before they choose it: it is less strict.
     static var protection: String {
-        String(localized: "In a start with the text console, root can do more than macOS normally allows: switch off, stop and signal Apple's own services, as with System Integrity Protection off. Not every effect of that has been checked. The next start with the desktop is as strict as always.\n\nWhile macOS starts, its messages, network addresses among them, are on the screen before anybody has logged in.")
+        String(localized: "In a start with the text console, root can do more than macOS normally allows: switch off, stop and signal Apple's own services, as with System Integrity Protection off. Not every effect of that has been checked. The next start with the desktop is as strict as always.\n\nBackground services that don't come from Apple may not start there: macOS refuses those that are signed only on the Mac they were built on. They run again with the desktop.\n\nWhile macOS starts, its messages, network addresses among them, are on the screen before anybody has logged in.")
     }
 
     /// In words that can be followed at the text console, with nothing but a monitor and a keyboard.
