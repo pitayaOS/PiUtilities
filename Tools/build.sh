@@ -103,11 +103,11 @@ if [ "${1:-}" != test ]; then
     # With it macOS doesn't make the app active when somebody opens it, and the window comes up behind the others.
     if /usr/libexec/PlistBuddy -c "Print :LSUIElement" "$contents/Info.plist" > /dev/null 2>&1; then echo "error: pitayaOS Settings is declared as an app without a place in the Dock"; exit 1; fi
     Tools/make_wheels.py "$products/libPiHeader.dylib" build/wheels
-    # Each pip has its own opinion on what a package may say.
+    # Without pip, which wants its certificates even for files of this Mac, and doesn't find them on every Mac. A wheel is a ZIP file.
     for python in /usr/bin/python3 /opt/homebrew/bin/python3; do
         [ -x "$python" ] || continue
         trial="$(mktemp -d)"
-        "$python" -m pip install --quiet --disable-pip-version-check --no-index --find-links build/wheels --target "$trial" lgpio smbus smbus2 spidev gpiod
+        for wheel in build/wheels/*.whl; do "$python" -m zipfile -e "$wheel" "$trial"; done
         PYTHONPATH="$trial" "$python" -c 'import lgpio, smbus, spidev, gpiod.line, piheader.blinka, piheader.pulses'
         rm -r "$trial"
     done
@@ -151,6 +151,14 @@ for bundle in ${bundles[@]+"${bundles[@]}"}; do
     MallocScribble=1 perl -e 'alarm 120; exec @ARGV or die' xcrun xctest "$products/$bundle.xctest" > "build/logs/$bundle.log" 2>&1 &
     jobs+=($!)
 done
+# Each pip has its own opinion on what a package may say. The folder is there after a build.
+if [ -d build/wheels ]; then
+    for python in ${pythons[@]+"${pythons[@]}"}; do
+        "$python" -m pip --version > /dev/null 2>&1 || continue
+        "$python" -m pip install --quiet --disable-pip-version-check --no-index --find-links build/wheels --target "$(mktemp -d)" lgpio smbus smbus2 spidev gpiod \
+            || { echo "error: pip of $python doesn't take the packages"; exit 1; }
+    done
+fi
 python_jobs=()
 for index in "${!pythons[@]}"; do
     PIHEADER_LIBRARY="$PWD/$products/libPiHeader.dylib" PYTHONDONTWRITEBYTECODE=1 perl -e 'alarm 120; exec @ARGV or die' \
